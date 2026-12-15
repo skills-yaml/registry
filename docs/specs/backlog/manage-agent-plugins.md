@@ -142,8 +142,12 @@ Anything not allowed below fails validation:
    skills). Fields such as `hooks`, `mcpServers` and `permissionMode` fail.
 5. **Embedded skills.** Each `skills/<id>/` must be byte-identical, file modes
    included, to a published exact skill version under
-   `skills/<namespace>/<id>/v<version>/`. That version must exist on the same
-   branch. The plugin README lists each embedded skill coordinate. Embedded
+   `skills/<namespace>/<id>/v<version>/`. The version is read from the
+   embedded `SKILL.md` (`metadata.skm-version`, or the legacy top-level
+   `version`, as `parse_release` already reads it). That version must exist
+   on the same branch, either already released or staged in the same pull
+   request. The plugin README lists each embedded skill coordinate, and the
+   validator checks that this list matches. Embedded
    skills therefore carry exactly what skill links already deliver, including
    agent-invoked `scripts/` that `SKILL_STRUCTURE.md` requires to be
    executable. Skill provenance, integrity and frontmatter rules, including
@@ -155,15 +159,28 @@ Anything not allowed below fails validation:
 ### Release tags and pinning
 
 - Releasing a plugin version to `main` creates the annotated tag
-  `plugin/<namespace>/<plugin-id>/v<semver>` on the release commit.
-- A new `.github/workflows/tag-plugin-releases.yml` creates the tag on pushes
-  to `main` that add a plugin version.
-- Tag protection prevents moving or deleting these tags. An administrator
-  sets this up as a repository ruleset before the first release.
+  `plugin/<namespace>/<plugin-id>/v<semver>` on the first `main` commit that
+  contains that version.
+- Each release to `main` may add at most one new version per plugin.
+  Otherwise two versions would share a tag commit, and at that commit the
+  marketplace would list only the newer one. The validator enforces this
+  against `origin/main`.
+- A new `.github/workflows/tag-plugin-releases.yml` creates the tags:
+  - It runs on pushes to `main`, with `contents: write` limited to that job.
+    The CI workflow stays read-only.
+  - Reruns are idempotent: an existing tag on the expected commit is a no-op,
+    and a tag on any other commit fails the run.
+  - A manual dispatch backfills missed tags onto the commit that added each
+    version, never onto the current head.
+- An administrator sets up a repository ruleset before the first release. It
+  lets the workflow create `plugin/**` tags and blocks updating or deleting
+  them for everyone, including the workflow.
 - A tag and its commit SHA form the pin for one exact version. Older versions
   stay installable by tag, even after the marketplace entry has moved on.
-- Consumers who register `skills-yaml/registry` without a ref follow
-  production `main`, and so receive only released versions.
+- Reproducible installs must pin a tag and SHA, and SKM refuses agents that
+  cannot pin. A person who registers `skills-yaml/registry` by hand without a
+  ref follows production `main`. They get only released versions, but no
+  pin. The README labels this as unpinned.
 
 ### Marketplace files
 
@@ -199,6 +216,9 @@ This requires changes:
 - In the registry, the allowed-key set in `validate_registry.py`
   (`allowed = {...}`) and `AUTHOR_KEYS` in `generate_manifests.py`.
 - A new check that each `plugins` value equals the plugin's `latest` target.
+- A namespace may contain only plugins. The current "must not exist without
+  namespace packages" rule in `validate_namespace_manifest` is relaxed to
+  "without namespace packages or plugins".
 - For the `workspace` namespace, a check that the value equals
   `toolkit_version`.
 - In Workspace, its packager writes the `plugins` entry, because it generates
@@ -221,6 +241,11 @@ Supporting them requires changes:
   must also cover `plugins`.
 
 These changes are additive, and `WITHDRAWN.yaml` stays at `schema_version: 1`.
+
+Withdrawals cascade. Withdrawing a skill version requires withdrawing, in the
+same change, every plugin version that embeds it. Otherwise the withdrawn
+content would stay published inside an immutable plugin. The validator fails
+a skill withdrawal that leaves an embedding plugin version in the tree.
 A withdrawn version is removed from the tree, and the marketplace entry falls
 back to the previous version. Its tag stays as history, and SKM refuses it
 through the ledger.
@@ -263,10 +288,10 @@ through the ledger.
 | A1 | A valid fixture plugin passes `task check`. Fixtures with a mismatched name or version, a bad `latest`, an internal symlink or an over-limit tree each fail with a specific error. | `scripts/test_validate_registry.py` cases |
 | A2 | Every content-policy rule fails on a fixture that violates it. Fixtures cover each rejected manifest key, a `..` or absolute path, `commands/`, `settings.json`, `.app.json`, a rejected agent frontmatter field, and an executable file outside an embedded skill. | One negative test per vector |
 | A3 | An embedded skill that differs from its referenced published skill version, or that references no published version, fails validation. | Validator tests |
-| A4 | A changed or removed exact plugin version fails against `origin/main` unless `WITHDRAWN.yaml` records it under its `plugin:` coordinate. After withdrawal, the marketplace entry falls back to the previous version. | Immutability and generator tests |
+| A4 | A changed or removed exact plugin version fails against `origin/main` unless `WITHDRAWN.yaml` records it under its `plugin:` coordinate. After withdrawal, the marketplace entry falls back to the previous version. A skill withdrawal that leaves an embedding plugin version in the tree fails. A branch that adds two new versions of one plugin relative to `origin/main` fails. | Immutability, cascade and release-cardinality tests plus generator tests |
 | A5 | `task manifest` writes marketplace entries that point at exact version directories, and a stale committed marketplace file fails `task registry:check`. | `scripts/test_generate_manifests.py` and validator tests |
-| A6 | Namespace manifests list plugins with values checked against `latest` (and against `toolkit_version` for `workspace`). SKM 0.7.0 and the current SKM read a fixture manifest that contains `plugins` without error. | Manifest tests plus `skm` reads |
-| A7 | A release to `main` that adds a plugin version creates its protected tag, and moving or deleting the tag is refused. | Workflow run plus a ruleset check |
+| A6 | Namespace manifests list plugins with values checked against `latest` (and against `toolkit_version` for `workspace`). A namespace with only plugins validates. SKM 0.7.0 and the current SKM read a fixture manifest that contains `plugins` without error. | Manifest tests plus `skm` reads |
+| A7 | A release to `main` that adds a plugin version creates its tag on the commit that added the version. A rerun is a no-op. A backfill dispatch tags the adding commit. Moving or deleting the tag is refused, including for the workflow. | Workflow runs plus a ruleset check |
 | A8 | After the first toolkit plugin release, a clean install from this registry for each agent that open questions 2 and 3 confirm loads a plugin skill. The install is pinned by tag or SHA. | Native install record linked from the Workspace evidence record |
 | A9 | Existing skill packages, aliases and manifests are unchanged apart from the new `plugins` entries. | `task check` plus the release pull request diff |
 
@@ -321,7 +346,7 @@ Rollout order:
 | --- | --- | --- | --- |
 | 1 | Can Gemini CLI install an extension from a repository subdirectory? | No. Install from a local checkout of the exact version directory, without `--ref`. | Gemini install docs |
 | 2 | Do the Claude Code, Codex, Copilot, Cursor and Antigravity marketplaces accept relative subdirectory sources, and which catalog files do Cursor and Antigravity need? | Generate only the formats that native tests confirm | Marketplace generation for each agent; A8 |
-| 3 | Which CLIs can register a marketplace at a tag or commit SHA? | An agent that cannot is documented as tracking production `main` only, and SKM reports it as unpinned | A8; SKM pinning |
+| 3 | Which CLIs can register a marketplace at a tag or commit SHA? | An agent that cannot is unsupported for pinned installs; SKM refuses it and the README documents only an explicitly unpinned manual install | A8; SKM pinning |
 | 4 | Is the `plugin/<ns>/<id>/v<ver>` tag form acceptable for every CLI that takes a ref? | Yes, unless a native test rejects slashes in refs | A7, A8 |
 
 ## Memory Impact
