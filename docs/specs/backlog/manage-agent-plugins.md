@@ -18,69 +18,73 @@ This specification is the registry part of one coordinated change:
 
 - Workspace: "Multi-Agent Plugin Distribution for the Workspace Toolkit"
   (`workspace/specs/backlog/developer-tooling/agent_plugin_distribution.md`),
-  which generates the plugin package and publishes it here.
+  which generates the toolkit plugin and publishes it here.
 - SKM: "Agent Plugin Installation"
   (`workspace/specs/backlog/agents/agent-plugin-support.md`), which installs
   plugins from this registry through each agent's native CLI.
 
-All three must agree on the package layout, coordinates, version rules,
-marketplace file locations and rollout order.
+All three must agree on:
+
+- the package layout;
+- coordinates, tags and version rules;
+- the content policy;
+- marketplace file locations;
+- the rollout order.
 
 ## 1. Problem Statement
 
-The registry publishes skills only. Plugin packages bundle skills, agent
-definitions and per-vendor manifests. Six coding agents can install them
-natively, but each install needs the plugin committed to a git repository and
-listed in that agent's marketplace file:
+The registry publishes skills only. A plugin package bundles skills, agent
+definitions and per-vendor manifests. Six coding agents can install plugins
+natively, but each one needs the plugin committed to a git repository and,
+for most of them, listed in that agent's marketplace file. The list below was
+observed during the Workspace plugin research on 2026-12-14:
 
 | Agent | Plugin manifest | Marketplace file it reads |
 | --- | --- | --- |
 | Claude Code | `.claude-plugin/plugin.json` | `.claude-plugin/marketplace.json` |
 | Copilot CLI | root `plugin.json`, `.github/plugin/` or `.claude-plugin/` | `.claude-plugin/marketplace.json` |
 | Codex | `.codex-plugin/plugin.json` | `.agents/plugins/marketplace.json` |
-| Gemini CLI | `gemini-extension.json` | None; installs a git URL or a local path with `--ref` |
+| Gemini CLI | `gemini-extension.json` | None. It installs from a git URL (optionally with `--ref`) or from a local path |
 | Antigravity | `plugin.json` | Not yet confirmed |
 | Cursor | `.cursor-plugin/plugin.json` or root `plugin.json` | Not yet confirmed |
 
-These were observed on 2026-12-14 during the Workspace plugin research.
+Whether these marketplaces resolve relative subdirectory sources, and whether
+they can be registered at a fixed commit, is untested. See open questions 2
+and 3.
 
-The registry has none of this today:
-
-- no place for plugin packages;
-- no validation;
-- no exact-version immutability for them;
-- no marketplace files.
-
-A separate hosting repository would duplicate the registry's existing
-review, CI, immutability and withdrawal rules, and its develop-to-main
-release path.
+The registry currently has no place for plugin packages. It also has no
+plugin validation, no plugin immutability and no marketplace files. A
+separate hosting repository would duplicate the registry's existing review,
+CI, immutability and withdrawal rules, and its `develop` → `main` release
+path.
 
 ## 2. Goals and Non-Goals
 
 ### Goals
 
-- Add a plugin package type with append-only exact-version directories under
+- Add a plugin package type, with append-only exact-version directories under
   the same immutability, withdrawal and branch rules as skills.
-- Validate plugin packages deterministically in `task check` and CI.
-- Generate the vendor marketplace files from the package folders, so that a
-  Claude Code, Copilot or Codex user can add this repository as a marketplace
-  and install a plugin natively.
-- Record plugins in the namespace manifest, so that SKM and the website can
-  discover them alongside skills.
+- Enforce a closed, allow-list content policy for plugins in `task check` and
+  CI.
+- Generate vendor marketplace files from the package folders, and fail CI
+  when they are stale.
+- Give every released plugin version a resolvable immutable reference: a
+  release tag and its commit.
+- Record plugins in namespace manifests, so that SKM and the website can
+  discover them.
 - Accept Workspace toolkit plugin releases through the existing generated
   publication pull requests to `develop`.
 
 ### Non-Goals
 
-- Generating plugin packages. Publishers build them; Workspace builds its own
-  toolkit plugin.
-- Installing plugins. That is the SKM companion spec.
-- Executable plugin components: hooks, MCP servers, LSP servers, binaries,
-  install scripts or `bin/` entries. The validator rejects them. Allowing any
-  of them needs its own spec with a security review.
+- Generating plugin packages. Workspace builds its own toolkit plugin.
+- Installing plugins. That belongs to the SKM companion spec.
+- Hooks, MCP servers, LSP servers, apps, commands, settings, binaries or
+  install scripts. The content policy rejects them, and relaxing it needs its
+  own security-reviewed spec.
 - Submitting to vendor-curated marketplaces (Anthropic, OpenAI, Cursor,
   awesome-copilot).
-- Changing existing skill packages, aliases or the skill validation rules.
+- Changing existing skill packages, skill aliases or skill validation rules.
 
 ## 3. Proposed Design
 
@@ -93,149 +97,237 @@ plugins/<namespace>/<plugin-id>/
     .claude-plugin/plugin.json  # optional per-vendor manifests
     .codex-plugin/plugin.json
     gemini-extension.json
-    skills/<skill-id>/SKILL.md  # each skill meets the registry skill baseline
+    skills/<skill-id>/          # embedded skills, see the content policy
     agents/                     # optional rendered agent definitions
     README.md
-  latest -> v<semver>           # alias for humans and SKM; marketplaces never use it
+  latest -> v<semver>           # symlink alias, like skills; marketplaces never use it
 ```
 
-- `<namespace>` reuses the skill namespaces, and `<plugin-id>` follows the
-  same name rules as a skill id (`NAME_PATTERN`, at most 64 characters).
-- Every manifest that is present declares the same `name` (equal to
-  `<plugin-id>`) and the same `version` (equal to the directory's semver).
-- Version directories are real directories. Symlinks inside a plugin version
-  are rejected, because vendor installers copy or clone trees and may resolve
-  links differently.
+Plugin packages differ from skill packages:
 
-### Validation (`scripts/validate_registry.py`)
+- They have no `default` alias.
+- They have no root or current payload; only exact-version directories and
+  `latest` exist.
+- The validator and the generator (`current_packages`) treat them as their
+  own type and do not reuse the skill package paths.
 
-The validator extends `task registry:check` so that it:
+Naming and version rules:
 
-1. checks the layout, the names, version equality across manifests, and the
-   `latest` alias target;
-2. validates every skill inside a plugin against the same frontmatter and
-   portability rules as top-level skills;
-3. rejects executable components:
-   - `hooks` keys or `hooks/` directories;
-   - `mcpServers` keys, `mcp.json` or `.mcp.json`;
-   - `lspServers`;
-   - `bin/`;
-   - files with the executable bit;
-4. applies the existing `MAX_PACKAGE_FILES` and `MAX_PACKAGE_BYTES` limits per
-   plugin version;
-5. holds every exact plugin version byte-identical to `origin/main`, as it
-   does for skills, and accepts removal only with a `WITHDRAWN.yaml` record.
-   Plugin coordinates use the `plugin:<namespace>/<plugin-id>@<version>` form,
-   so they cannot collide with skill coordinates.
+- `<namespace>` reuses the skill namespaces.
+- `<plugin-id>` follows `NAME_PATTERN` and is at most 64 characters.
+- Every manifest that is present declares `name` equal to `<plugin-id>` and
+  `version` equal to the directory's semver.
+- The existing `MAX_PACKAGE_FILES` and `MAX_PACKAGE_BYTES` limits apply per
+  plugin version.
+- Symlinks inside a version directory are rejected, as they already are for
+  skill packages.
 
-Native validators (`claude plugin validate`,
-`gemini extensions validate`, `agy plugin validate --strict`) run in CI where
-they can be installed. Missing runtimes are reported as skipped, never as
-passed.
+### Content policy (allow-list)
 
-### Marketplace files (`task manifest`)
+`PLUGIN_STRUCTURE.md` holds the policy, and SKM's refusal list references it.
+Anything not allowed below fails validation:
 
-`scripts/generate_manifests.py` also writes the vendor marketplace files at
-the repository root:
+1. **Manifest keys.** Each vendor manifest has an allow-list of descriptive
+   keys (name, version, description, author, homepage, repository, license,
+   keywords), plus the path keys for `skills` and `agents`. Every other key
+   fails. Examples: `hooks`, `mcpServers`, `lspServers`, `commands`, `apps`,
+   `settings`, `excludeTools`, `contextFileName`.
+2. **Path values.** Every path value is relative, normalized and inside the
+   version directory. `..` segments, absolute paths and URLs fail.
+3. **Files and directories.** Allowed: the manifests above, `README.md`,
+   `LICENSE`, `skills/` and `agents/`. Failing examples: `commands/`,
+   `hooks/`, `bin/`, `settings.json`, `mcp.json`, `.mcp.json`, `.app.json`.
+4. **Agent definitions.** Files under `agents/` are Markdown or YAML. Their
+   frontmatter is limited to an allow-list (name, description, model, tools,
+   skills). Fields such as `hooks`, `mcpServers` and `permissionMode` fail.
+5. **Embedded skills.** Each `skills/<id>/` must be byte-identical, file modes
+   included, to a published exact skill version under
+   `skills/<namespace>/<id>/v<version>/`. That version must exist on the same
+   branch. The plugin README lists each embedded skill coordinate. Embedded
+   skills therefore carry exactly what skill links already deliver, including
+   agent-invoked `scripts/` that `SKILL_STRUCTURE.md` requires to be
+   executable. Skill provenance, integrity and frontmatter rules, including
+   the `workspace` namespace's `skm-*` metadata, are enforced once on the
+   referenced skill version, never re-derived inside the plugin. This is the
+   only path by which helper scripts can enter a plugin. Executable files
+   anywhere else fail.
 
-- `.claude-plugin/marketplace.json`, read by Claude Code and Copilot;
-- `.agents/plugins/marketplace.json`, read by Codex;
-- Cursor and Antigravity catalogs, once open question 2 confirms their format.
+### Release tags and pinning
 
-Each entry names the plugin and points at its newest exact version directory,
-for example `./plugins/workspace/workspace-toolkit/v0.20.0`, never at
-`latest`. The validator fails if a committed marketplace file differs from the
-generated output, as it already does for namespace manifests.
+- Releasing a plugin version to `main` creates the annotated tag
+  `plugin/<namespace>/<plugin-id>/v<semver>` on the release commit.
+- A new `.github/workflows/tag-plugin-releases.yml` creates the tag on pushes
+  to `main` that add a plugin version.
+- Tag protection prevents moving or deleting these tags. An administrator
+  sets this up as a repository ruleset before the first release.
+- A tag and its commit SHA form the pin for one exact version. Older versions
+  stay installable by tag, even after the marketplace entry has moved on.
+- Consumers who register `skills-yaml/registry` without a ref follow
+  production `main`, and so receive only released versions.
 
-Pinning works as follows:
+### Marketplace files
 
-- Because version directories are immutable, a marketplace entry never
-  changes content under a given path. An update moves the entry to a new path.
-- A reproducible install registers the marketplace at a production commit SHA,
-  so it never follows a moving branch. SKM does this.
-- Consumers that register `skills-yaml/registry` without a ref follow
-  production `main`, and therefore only released versions.
+`scripts/generate_manifests.py` (`task manifest`) writes the root vendor
+marketplace files:
 
-Gemini CLI installs a repository whose root is the extension. Until open
-question 1 confirms subdirectory support, Gemini users install from a local
-checkout of the exact version directory, and SKM automates that.
+- `.claude-plugin/marketplace.json`, for Claude Code and Copilot;
+- `.agents/plugins/marketplace.json`, for Codex;
+- Cursor and Antigravity catalogs, once open question 2 confirms their
+  formats.
+
+Each entry points at the newest exact version directory that has not been
+withdrawn, never at `latest`. Plugin marketplaces are generated for every
+namespace. They are not covered by the skill manifests' `GENERATED_ELSEWHERE`
+exception.
+
+`validate_registry.py` compares the committed marketplace files with the
+generated output and fails when they differ. This puts freshness inside
+`task registry:check` and CI. Today `generate_manifests.py --check` is not
+part of `task check`, so this check is new.
+
+Ownership: the Workspace publisher runs the registry's `task manifest` in its
+registry checkout and commits the result in the generated pull request.
+Registry CI then rejects any stale file.
 
 ### Namespace manifest
 
-Namespace manifests gain an optional `plugins` map from plugin id to
-current version, with the same form as `packages`, for example
-`workspace-toolkit: "0.20.0"`. The bump is additive. A schema version is
-raised only if open question 3 finds that SKM rejects unknown keys.
+Namespace manifests gain an optional `plugins` map from plugin id to the
+current version, for example `workspace-toolkit: "0.20.0"`.
+
+This requires changes:
+
+- In the registry, the allowed-key set in `validate_registry.py`
+  (`allowed = {...}`) and `AUTHOR_KEYS` in `generate_manifests.py`.
+- A new check that each `plugins` value equals the plugin's `latest` target.
+- For the `workspace` namespace, a check that the value equals
+  `toolkit_version`.
+- In Workspace, its packager writes the `plugins` entry, because it generates
+  the `workspace` manifest.
+
+SKM's `NamespaceManifest` does not deny unknown fields, so released SKM
+ignores the key. A5 confirms this from the declared `minimum_skm_version`
+(0.7.0) onwards. The manifest `schema_version` stays 2.
+
+### Withdrawal
+
+Plugin coordinates use the form `plugin:<namespace>/<plugin-id>@<version>`.
+
+Supporting them requires changes:
+
+- `DEPENDENCY_PATTERN`, or a separate plugin pattern, for ledger entries.
+- `split_coordinate`, the removed-from-tree check and `withdrawn_roots`,
+  which must build `plugins/...` paths.
+- The immutability check, which runs `ls-tree` over `skills` only today and
+  must also cover `plugins`.
+
+These changes are additive, and `WITHDRAWN.yaml` stays at `schema_version: 1`.
+A withdrawn version is removed from the tree, and the marketplace entry falls
+back to the previous version. Its tag stays as history, and SKM refuses it
+through the ledger.
 
 ### Publication
 
 - Workspace's generated publication pull request stages the plugin version
-  directory, the `latest` alias, the marketplace files and the namespace
-  manifest entry, all from the same source revision as the skills.
-- It targets `develop` and passes registry CI. Release to consumers happens
-  by merging `develop` into `main`, as for skills. A plugin merged only to
-  `develop` is not released.
-- This spec does not change the registry-side steps of that workflow. Its
-  Workspace-side changes belong to the Workspace companion spec.
+  directory, the `latest` alias, the regenerated marketplace files and the
+  namespace manifest entry. They come from the same source revision as the
+  embedded skills, which are staged in the same pull request.
+- The pull request targets `develop` and must pass registry CI. Releasing
+  `develop` to `main` publishes the plugin and creates its tag. A plugin that
+  has reached only `develop` is not released.
 
 ### Documentation
 
-- `README.md` gains a "Plugins" section with native install commands per
-  agent and the pinning guidance above.
-- `VERSIONING.md` covers plugin versions.
-- A new `PLUGIN_STRUCTURE.md` holds the package contract and the list of
-  rejected components.
-- `docs/tech/project_structure.md` records `plugins/` and the root
-  marketplace files.
+- `README.md` gains a "Plugins" section with native install commands and
+  pinning guidance.
+- `VERSIONING.md` covers plugin versions and tags.
+- A new `PLUGIN_STRUCTURE.md` holds the package contract and the content
+  policy.
+- `docs/tech/project_structure.md` records `plugins/`, the marketplace files
+  and the tag workflow.
 
-## 4. Verification and Acceptance Criteria
+## 4. Affected Areas
+
+- `scripts/validate_registry.py`, `scripts/generate_manifests.py` and their
+  tests
+- `Taskfile.yml` and `.github/workflows/ci.yml`: native validators where
+  installable; `--check` coverage
+- `.github/workflows/tag-plugin-releases.yml` (new)
+- `WITHDRAWN.yaml` format notes, `README.md`, `VERSIONING.md`,
+  `PLUGIN_STRUCTURE.md` (new) and `docs/tech/project_structure.md`
+- Repository tag-protection ruleset (an administrator prerequisite, not code)
+
+## 5. Verification and Acceptance Criteria
 
 | # | Criterion | Evidence |
 | --- | --- | --- |
-| A1 | A valid fixture plugin passes `task check`. Fixtures with mismatched name or version, a bad alias, an internal symlink or an over-limit tree each fail with a specific error. | `scripts/test_validate_registry.py` cases |
-| A2 | Each executable component listed in the Validation section fails validation. | Negative tests, one per component |
-| A3 | A changed or removed exact plugin version on a branch fails against `origin/main` unless `WITHDRAWN.yaml` records it under its `plugin:` coordinate. | Immutability tests |
-| A4 | `task manifest` produces marketplace files whose entries point at exact version directories, and a stale committed file fails validation. | `scripts/test_generate_manifests.py` cases |
-| A5 | Namespace manifests list plugins, and SKM 0.10 still reads the manifests without error. | Manifest tests plus an `skm` read of a fixture manifest |
-| A6 | After the first toolkit plugin release reaches `main`, a clean Claude Code, Codex and Copilot install from this repository's marketplace at a pinned SHA loads a plugin skill. | Native install record linked from the Workspace evidence record |
-| A7 | Existing skill packages, aliases and manifests are unchanged apart from the new `plugins` entries. | `task check` plus the diff of the release pull request |
+| A1 | A valid fixture plugin passes `task check`. Fixtures with a mismatched name or version, a bad `latest`, an internal symlink or an over-limit tree each fail with a specific error. | `scripts/test_validate_registry.py` cases |
+| A2 | Every content-policy rule fails on a fixture that violates it. Fixtures cover each rejected manifest key, a `..` or absolute path, `commands/`, `settings.json`, `.app.json`, a rejected agent frontmatter field, and an executable file outside an embedded skill. | One negative test per vector |
+| A3 | An embedded skill that differs from its referenced published skill version, or that references no published version, fails validation. | Validator tests |
+| A4 | A changed or removed exact plugin version fails against `origin/main` unless `WITHDRAWN.yaml` records it under its `plugin:` coordinate. After withdrawal, the marketplace entry falls back to the previous version. | Immutability and generator tests |
+| A5 | `task manifest` writes marketplace entries that point at exact version directories, and a stale committed marketplace file fails `task registry:check`. | `scripts/test_generate_manifests.py` and validator tests |
+| A6 | Namespace manifests list plugins with values checked against `latest` (and against `toolkit_version` for `workspace`). SKM 0.7.0 and the current SKM read a fixture manifest that contains `plugins` without error. | Manifest tests plus `skm` reads |
+| A7 | A release to `main` that adds a plugin version creates its protected tag, and moving or deleting the tag is refused. | Workflow run plus a ruleset check |
+| A8 | After the first toolkit plugin release, a clean install from this registry for each agent that open questions 2 and 3 confirm loads a plugin skill. The install is pinned by tag or SHA. | Native install record linked from the Workspace evidence record |
+| A9 | Existing skill packages, aliases and manifests are unchanged apart from the new `plugins` entries. | `task check` plus the release pull request diff |
 
-## 5. Integration And Release
+## 6. Implementation Plan
 
-The spec moves to `development` after its open questions are resolved. It
-moves to `done` only after the change is merged to `develop` and then
-released through `main`. The spec records both events with commit SHAs and
-the CI runs.
+1. Content policy, layout validation and the embedded-skill identity check
+   (A1–A3).
+2. Withdrawal and immutability coverage for `plugins/` (A4).
+3. Marketplace generation and the freshness check (A5).
+4. The namespace manifest `plugins` map (A6).
+5. The tag workflow and the ruleset prerequisite (A7).
+6. Documentation.
+7. After Workspace publishes, native installs (A8, A9).
+
+## 7. Validation Gates
+
+- `task check`, which runs `task registry:check` and `task test`. It must
+  pass for every step, with new tests per criterion.
+- Native validators (`claude plugin validate`, `gemini extensions validate`,
+  `agy plugin validate --strict`) run in CI where they are installable.
+  Missing runtimes are reported as skipped, never as passed.
+- A7 and A8 run outside unit tests. Their records go into this spec when it
+  moves to `done`.
+
+## 8. Integration And Release
+
+The spec moves to `development` once its open questions are resolved. It
+moves to `done` only after it is merged to `develop` and then released through
+`main`, with both events recorded with commit SHAs and CI runs.
 
 Rollout order:
 
-1. Registry validator, generator and docs (this spec).
+1. Registry validator, generator, tag workflow and docs (this spec).
 2. Workspace generator and publisher changes.
-3. First generated toolkit plugin release to `develop`, then to `main`.
+3. The first generated toolkit plugin release to `develop`, then to `main`.
 4. SKM installation against the released registry.
 
-## 6. Risks and Mitigations
+## 9. Risks and Mitigations
 
 | Risk | Mitigation |
 | --- | --- |
-| A vendor marketplace cannot resolve a subdirectory path, or follows symlinks in a way we do not expect | Real exact directories only. Native installs are confirmed in A6 before the README claims support. |
-| A plugin smuggles executable behavior through a manifest key | An allow-list check of manifest keys and file types (A2), and a separate security-reviewed spec for any relaxation |
-| Marketplace files drift from the package folders | Generated output is checked in CI (A4) |
-| Repository growth from full plugin copies per version | Existing package limits per version. Skills inside a plugin duplicate top-level skill versions; deduplication is deferred until size becomes a problem. |
-| Consumers who track `main` get updates without asking | README pinning guidance, and SKM pins a SHA by default |
+| A vendor marketplace cannot resolve subdirectory sources, or cannot be registered at a fixed ref | Open questions 2 and 3. README support claims are limited to the agents confirmed in A8. |
+| A plugin smuggles executable behavior | A closed allow-list (A2). Scripts enter only through published skills (A3). Relaxing the policy needs its own security-reviewed spec. |
+| Marketplace files drift from package folders | Freshness check in `task registry:check` (A5) |
+| A release tag is moved or deleted | Tag-protection ruleset (A7). Consumers also lock the commit SHA. |
+| The repository grows from full plugin copies per version | Package limits per version. Deduplicating embedded skills is deferred until size becomes a problem. |
+| Consumers who track `main` receive updates without asking | README pinning guidance. SKM pins a tag and SHA by default. |
 
-## 7. Open Questions
+## 10. Open Questions
 
 | # | Question | Default if not answered | Blocks |
 | --- | --- | --- | --- |
-| 1 | Can Gemini CLI install an extension from a repository subdirectory? | No. Install from a local checkout of the exact version directory. | Gemini install docs |
-| 2 | Which catalog files do Cursor and Antigravity need, and do they accept relative subdirectory sources? | Omit their catalogs until native tests confirm them | Marketplace generation for those agents |
-| 3 | Does SKM 0.10 tolerate an unknown `plugins` key in namespace manifests? | Assume yes, and verify in A5 before release | Namespace manifest schema version |
-| 4 | Should plugin releases also get git tags such as `plugin/workspace/workspace-toolkit/v0.20.0`? | No. An immutable path plus a production SHA is sufficient. | None |
+| 1 | Can Gemini CLI install an extension from a repository subdirectory? | No. Install from a local checkout of the exact version directory, without `--ref`. | Gemini install docs |
+| 2 | Do the Claude Code, Codex, Copilot, Cursor and Antigravity marketplaces accept relative subdirectory sources, and which catalog files do Cursor and Antigravity need? | Generate only the formats that native tests confirm | Marketplace generation for each agent; A8 |
+| 3 | Which CLIs can register a marketplace at a tag or commit SHA? | An agent that cannot is documented as tracking production `main` only, and SKM reports it as unpinned | A8; SKM pinning |
+| 4 | Is the `plugin/<ns>/<id>/v<ver>` tag form acceptable for every CLI that takes a ref? | Yes, unless a native test rejects slashes in refs | A7, A8 |
 
 ## Memory Impact
 
 Status: pending
 
 Rationale: Proposal only. When delivered, record in `agents/memory/` the
-decision that the registry hosts plugins, and the rejected-component policy.
+decision that the registry hosts plugins, the tag convention and the content
+policy.
