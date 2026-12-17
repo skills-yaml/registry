@@ -18,6 +18,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from generate_manifests import MARKETPLACE_PATHS, current_plugins, render_marketplaces  # noqa: E402
 from validate_registry import MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES, RegistryValidator  # noqa: E402
 
 
@@ -186,6 +187,16 @@ class RegistryValidatorTests(unittest.TestCase):
         latest.unlink(missing_ok=True)
         latest.symlink_to(plugin.name)
         return plugin
+
+    def write_marketplaces(self) -> None:
+        marketplaces = render_marketplaces(current_plugins(self.root))
+        for relative in MARKETPLACE_PATHS:
+            path = self.root / relative
+            if relative in marketplaces:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(marketplaces[relative].encode())
+            else:
+                path.unlink(missing_ok=True)
 
     def replace_in_payload(self, package: Path, old: str, new: str) -> None:
         for skill_path in (package / "SKILL.md", package / "v0.1.0" / "SKILL.md"):
@@ -385,12 +396,111 @@ class RegistryValidatorTests(unittest.TestCase):
             repository="https://example.org/source",
         )
         manifest.write_text(json.dumps(document), encoding="utf-8")
+        self.write_marketplaces()
         self.assertEqual(self.errors(), [])
 
     def test_accepts_plugin_name_boundaries(self) -> None:
         namespace = "n" * 64
         skill = self.create_generic_package(namespace, "runner")
         self.create_plugin(skill / "v1.0.0", namespace=namespace, plugin_id="p" * 64)
+        self.write_marketplaces()
+        self.assertEqual(self.errors(), [])
+
+    def test_rejects_stale_or_missing_marketplaces(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        self.create_plugin(skill)
+        self.write_marketplaces()
+        self.assertEqual(self.errors(), [])
+        for relative in MARKETPLACE_PATHS:
+            with self.subTest(path=relative):
+                path = self.root / relative
+                original = path.read_bytes()
+                path.write_bytes(original.replace(b"\n", b"\r\n"))
+                self.assertEqual(self.errors(), [f"{relative}: marketplace is stale; run task manifest"])
+
+                path.unlink()
+                self.assertEqual(self.errors(), [f"{relative}: marketplace is missing; run task manifest"])
+                self.assertFalse(path.exists())
+
+                for entry_type in ("symlink", "directory"):
+                    with self.subTest(entry_type=entry_type):
+                        if entry_type == "symlink":
+                            path.symlink_to(self.root / "missing")
+                        else:
+                            path.mkdir()
+                        self.assertEqual(self.errors(), [
+                            f"{relative}: cannot read marketplace: marketplace must be a real file; run task manifest",
+                        ])
+                        if entry_type == "symlink":
+                            path.unlink()
+                        else:
+                            path.rmdir()
+                path.write_bytes(original)
+
+        shutil.rmtree(self.root / "plugins")
+        self.assertCountEqual(self.errors(), [
+            f"{relative}: marketplace is obsolete; run task manifest" for relative in MARKETPLACE_PATHS
+        ])
+
+    def test_accepts_plugin_namespace_manifest(self) -> None:
+        skill = self.create_generic_package("examples", "runner")
+        self.create_plugin(skill / "v1.0.0")
+        self.write_marketplaces()
+        (skill.parent / "manifest.yaml").write_text(
+            'schema_version: 2\nnamespace: examples\npackages:\n  runner: "1.0.0"\n'
+            'plugins:\n  fixture-plugin: "1.0.0"\n',
+            encoding="utf-8",
+        )
+        self.assertEqual(self.errors(), [])
+
+    def test_rejects_invalid_plugins_map(self) -> None:
+        skill = self.create_generic_package("examples", "runner")
+        self.create_plugin(skill / "v1.0.0")
+        self.write_marketplaces()
+        manifest = skill.parent / "manifest.yaml"
+        for plugins, message in (
+            (None, "plugins must map plugin ids to exact version strings"),
+            ({"ghost": "1.0.0"}, "unknown plugin: ghost"),
+            ({"Bad_Name": "1.0.0"}, "plugins contain an invalid exact coordinate for 'Bad_Name'"),
+            ({"fixture-plugin": "latest"}, "plugins contain an invalid exact coordinate for 'fixture-plugin'"),
+            ({"fixture-plugin": "2.0.0"}, "plugin fixture-plugin must match latest version 1.0.0"),
+        ):
+            with self.subTest(plugins=plugins):
+                manifest.write_text(yaml.safe_dump({
+                    "schema_version": 2, "namespace": "examples", "packages": {"runner": "1.0.0"},
+                    "plugins": plugins,
+                }), encoding="utf-8")
+                self.assertEqual(self.errors(), [f"skills/examples/manifest.yaml: {message}"])
+
+    def test_rejects_workspace_plugin_toolkit_mismatch(self) -> None:
+        skill = self.create_package("wk-spec") / "v0.1.0"
+        manifest = self.write_bundle_manifest()
+        original = manifest.read_text(encoding="utf-8")
+        for version, errors in (
+            ("0.2.0", ["skills/workspace/manifest.yaml: plugin fixture-plugin must match toolkit_version"]),
+            ("0.3.0", []),
+        ):
+            with self.subTest(version=version):
+                self.create_plugin(skill, namespace="workspace", version=version)
+                self.write_marketplaces()
+                manifest.write_text(original + f'plugins:\n  fixture-plugin: "{version}"\n', encoding="utf-8")
+                self.assertEqual(self.errors(), errors)
+
+    def test_accepts_plugin_only_namespace(self) -> None:
+        version = self.root / "plugins/examples/fixture-plugin/v1.0.0"
+        version.mkdir(parents=True)
+        (version / "plugin.json").write_text('{"name":"fixture-plugin","version":"1.0.0"}', encoding="utf-8")
+        (version / "README.md").write_text("Fixture plugin.\n", encoding="utf-8")
+        (version.parent / "latest").symlink_to(version.name)
+        self.write_marketplaces()
+        self.assertEqual(self.errors(), [])
+
+        manifest = self.root / "skills/examples/manifest.yaml"
+        manifest.parent.mkdir()
+        manifest.write_text(
+            'schema_version: 2\nnamespace: examples\npackages: {}\nplugins:\n  fixture-plugin: "1.0.0"\n',
+            encoding="utf-8",
+        )
         self.assertEqual(self.errors(), [])
 
     def test_rejects_invalid_plugin_names(self) -> None:
@@ -478,6 +588,7 @@ class RegistryValidatorTests(unittest.TestCase):
                     latest.unlink(missing_ok=True)
         indirect.unlink()
         latest.symlink_to(newer.name)
+        self.write_marketplaces()
         self.assertEqual(self.errors(), [])
         (older / "plugin.json").write_text("{}", encoding="utf-8")
         self.assertIn(
@@ -550,6 +661,7 @@ class RegistryValidatorTests(unittest.TestCase):
                     with (plugin / "LICENSE").open("wb") as stream:
                         stream.truncate(limit + 1)
                 (plugin / "plugin.json").write_text("{", encoding="utf-8")
+                self.write_marketplaces()
                 self.assertEqual(self.errors(), [
                     f"{plugin.relative_to(self.root)}: package payload exceeds {limit} {unit}",
                 ])
@@ -661,6 +773,7 @@ class RegistryValidatorTests(unittest.TestCase):
             "Includes examples/runner@1.0.0 and workspace/wk-spec@0.1.0.\n",
             encoding="utf-8",
         )
+        self.write_marketplaces()
         self.assertEqual(self.errors(), [])
 
     def test_rejects_invalid_embedded_skill_reference(self) -> None:
@@ -833,6 +946,7 @@ class RegistryValidatorTests(unittest.TestCase):
     def test_rejects_mutation_of_published_plugin_version(self) -> None:
         skill = self.create_generic_package("examples", "runner") / "v1.0.0"
         plugin = self.create_plugin(skill)
+        self.write_marketplaces()
         self.commit_baseline()
         with (plugin / "README.md").open("a", encoding="utf-8") as readme:
             readme.write("\nAdditional documentation.\n")
@@ -844,8 +958,10 @@ class RegistryValidatorTests(unittest.TestCase):
     def test_requires_plugin_withdrawal_to_remove_published_version(self) -> None:
         skill = self.create_generic_package("examples", "runner") / "v1.0.0"
         plugin = self.create_plugin(skill)
+        self.write_marketplaces()
         self.commit_baseline()
         shutil.rmtree(plugin.parent)
+        self.write_marketplaces()
         expected = (
             "published exact versions are immutable relative to HEAD; "
             "changed entries: plugins/examples/fixture-plugin/v1.0.0/"
@@ -859,6 +975,7 @@ class RegistryValidatorTests(unittest.TestCase):
     def test_rejects_withdrawal_of_plugin_version_still_published(self) -> None:
         skill = self.create_generic_package("examples", "runner") / "v1.0.0"
         self.create_plugin(skill)
+        self.write_marketplaces()
         self.commit_baseline()
         self.write_withdrawal("plugin:examples/fixture-plugin@1.0.0")
         self.assertIn(
@@ -884,6 +1001,7 @@ class RegistryValidatorTests(unittest.TestCase):
         plugin = self.create_plugin(skill / "v1.0.0")
         other_skill = self.create_generic_package("examples", "other-runner")
         self.create_plugin(other_skill / "v1.0.0", version="1.1.0")
+        self.write_marketplaces()
         self.commit_baseline()
         self.supersede_generic_package(skill, "1.0.0", "1.1.0")
         self.write_withdrawal("examples/runner@1.0.0")
@@ -893,17 +1011,21 @@ class RegistryValidatorTests(unittest.TestCase):
         ])
         shutil.rmtree(plugin)
         self.write_withdrawal("examples/runner@1.0.0", "plugin:examples/fixture-plugin@1.0.0")
+        self.write_marketplaces()
         self.assertEqual(self.errors("HEAD"), [])
 
     def test_limits_new_versions_per_plugin_relative_to_base(self) -> None:
         skill = self.create_generic_package("examples", "runner") / "v1.0.0"
         self.create_plugin(skill)
+        self.write_marketplaces()
         self.commit_baseline()
         self.create_plugin(skill, version="1.1.0")
         self.create_plugin(skill, plugin_id="new-plugin")
+        self.write_marketplaces()
         self.assertEqual(self.errors("HEAD"), [])
         self.create_plugin(skill, version="1.2.0")
         self.create_plugin(skill, plugin_id="new-plugin", version="1.1.0")
+        self.write_marketplaces()
         self.assertEqual(self.errors("HEAD"), [
             "plugins/examples/fixture-plugin: at most one new exact version is allowed relative to HEAD; "
             "added: v1.1.0, v1.2.0",
