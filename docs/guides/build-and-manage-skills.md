@@ -92,12 +92,11 @@ description can prevent activation. Use third-person wording, distinctive task
 terms, and realistic triggers. These limits come from the
 [Agent Skills specification](https://agentskills.io/specification). The
 [registry validator](../../scripts/validate_registry.py) enforces the name
-pattern, directory match, and description cap, but does not yet enforce the
-64-character name cap; that gap is tracked in the
-[agent portability spec](../specs/backlog/agent-portability-baseline.md).
-Check the length manually until the validator closes that gap. New registry
-releases put version and dependencies in the string-valued `metadata` map,
-not a top-level `version` field.
+pattern, 1–64 character name limit, directory match, and description cap. See
+the [portability rules](../../SKILL_STRUCTURE.md#agent-portability) and the
+[agent portability spec](../specs/development/agent-portability-baseline.md)
+for the baseline and its validation evidence. New registry releases put
+version and dependencies in the string-valued `metadata` map.
 
 ### Write the instructions
 
@@ -211,6 +210,9 @@ For a new independently authored skill:
 5. Run the behavior scenarios, `task check`, and any affected consumer check.
    Integrate through `develop`, then release through `main` under the branch
    model.
+
+To embed a published skill in a plugin, follow the
+[plugin structure rules](../../PLUGIN_STRUCTURE.md).
 
 For an update, choose a new semantic version based on consumer impact. Add a
 new exact-version directory, update the root payload and aliases, and keep old

@@ -10,7 +10,9 @@ Status rationale: Accepted proposal written on 2026-12-15 at the user's
 request ("add also to the registry the management of plugins"). This request
 also settles the hosting question in both companion specs: the registry hosts
 the plugins. S2-T0 resolved Q1–Q4 through isolated native probes and the
-specified defaults. Implementation is pending.
+specified defaults. Registry validation, generation, release tagging, and
+documentation are implemented. Integration, production release, and live
+acceptance evidence are pending.
 
 ## Companion Specifications
 
@@ -33,9 +35,10 @@ All three must agree on:
 
 ## 1. Problem Statement
 
-The registry publishes skills only. A plugin package bundles skills, agent
-definitions and per-vendor manifests. The registry will publish those
-packages through Git. The table shows the install sources tested in §10.
+The registry publishes skills and is preparing to publish its first plugin
+release. A plugin package bundles skills, agent definitions and per-vendor
+manifests for Git-based distribution. The table shows the install sources
+tested in §10.
 
 | Agent | Plugin manifest | Registry install source |
 | --- | --- | --- |
@@ -46,9 +49,7 @@ packages through Git. The table shows the install sources tested in §10.
 | Antigravity | `plugin.json` | Relative catalog sources rejected |
 | Cursor | `.cursor-plugin/plugin.json` or root `plugin.json` | Catalog probing blocked by authentication |
 
-The registry currently has no place for plugin packages. It also has no
-plugin validation, no plugin immutability and no marketplace files. A
-separate hosting repository would duplicate the registry's existing review,
+A separate hosting repository would duplicate the registry's existing review,
 CI, immutability and withdrawal rules, and its `develop` → `main` release
 path.
 
@@ -196,9 +197,8 @@ namespace. They are not covered by the skill manifests' `GENERATED_ELSEWHERE`
 exception.
 
 `validate_registry.py` compares the committed marketplace files with the
-generated output and fails when they differ. This puts freshness inside
-`task registry:check` and CI. Today `generate_manifests.py --check` is not
-part of `task check`, so this check is new.
+generated output and fails when they differ. `task registry:check` runs this
+freshness check locally and in CI through `task check`.
 
 Ownership: the Workspace publisher runs the registry's `task manifest` in its
 registry checkout and commits the result in the generated pull request.
@@ -230,15 +230,9 @@ ignores the key. A5 confirms this from the declared `minimum_skm_version`
 
 Plugin coordinates use the form `plugin:<namespace>/<plugin-id>@<version>`.
 
-Supporting them requires changes:
-
-- `DEPENDENCY_PATTERN`, or a separate plugin pattern, for ledger entries.
-- `split_coordinate`, the removed-from-tree check and `withdrawn_roots`,
-  which must build `plugins/...` paths.
-- The immutability check, which runs `ls-tree` over `skills` only today and
-  must also cover `plugins`.
-
-These changes are additive, and `WITHDRAWN.yaml` stays at `schema_version: 1`.
+The validator uses plugin coordinates to check that the corresponding exact
+directories have been removed from the tree. The immutability check covers
+both `skills/` and `plugins/`. `WITHDRAWN.yaml` stays at `schema_version: 1`.
 
 Withdrawals cascade. Withdrawing a skill version requires withdrawing, in the
 same change, every plugin version that embeds it. Otherwise the withdrawn
@@ -272,8 +266,8 @@ through the ledger.
 
 - `scripts/validate_registry.py`, `scripts/generate_manifests.py` and their
   tests
-- `Taskfile.yml` and `.github/workflows/ci.yml`: native validators where
-  installable; `--check` coverage
+- `Taskfile.yml` and `.github/workflows/ci.yml`: existing `task check` entry
+  points for Python validation, marketplace freshness, and tests
 - `.github/workflows/tag-plugin-releases.yml` (new)
 - `WITHDRAWN.yaml` format notes, `README.md`, `VERSIONING.md`,
   `PLUGIN_STRUCTURE.md` (new) and `docs/tech/project_structure.md`
@@ -306,15 +300,31 @@ through the ledger.
 
 ## 7. Validation Gates
 
-- `task check`, which runs `task registry:check` and `task test`. It must
-  pass for every step, with new tests per criterion.
-- Native validators (`claude plugin validate`, `gemini extensions validate`,
-  `agy plugin validate --strict`) run in CI where they are installable.
-  Missing runtimes are reported as skipped, never as passed.
-- A7 and A8 run outside unit tests. Their records go into this spec when it
-  moves to `done`.
+- CI runs `task check`, which enforces Python registry validation and
+  marketplace freshness through `task registry:check` and runs the test suite
+  through `task test`.
+- Native checks are supplemental. In Q2, `claude plugin validate` failed to
+  start its check even though native registration and installation succeeded.
+  Antigravity's strict validator rejected the tested relative catalog sources.
+- A7 still requires live workflow runs and verification of `plugin/**` tag
+  protection. An administrator must configure the ruleset before the first
+  plugin release. A8 native installs and the A9 release diff are also pending.
+
+### Validation Evidence
+
+| Criteria | Evidence |
+| --- | --- |
+| A1–A3 | `9990101` added layout, content policy, and embedded-skill identity validation with regression tests. |
+| A4 | `0666737` added immutability, withdrawals, cascading withdrawal checks, and release cardinality tests. |
+| A5–A6 | `20d7cf0` added generated catalogs, freshness checks, namespace manifest support, and tests. The supplied manifest-read probe passed with SKM 0.7.0 and 0.10.0. |
+| A7 | `bce2526` added release tagging and tests for the adding commit, idempotent reruns, mismatched tags, and backfill. |
+
+On 2026-12-17, `task check` validated 29 packages and 474 exact releases
+against `origin/main` and passed all 82 tests.
 
 ## 8. Integration And Release
+
+Integration into `develop` and release through `main` are pending.
 
 The spec moves to `done` only after it is merged to `develop` and then
 released through `main`, with both events recorded with commit SHAs and CI
@@ -466,8 +476,8 @@ default.
 
 ## Memory Impact
 
-Status: pending
+Status: recorded
 
-Rationale: Proposal only. When delivered, record in `agents/memory/` the
-decision that the registry hosts plugins, the tag convention and the content
-policy.
+The [hosting, tag, and content policy decision](../../../agents/memory/decisions.md#2026-12-17---host-immutable-agent-plugins-in-the-registry)
+and the [native compatibility findings](../../../agents/memory/facts.md#2026-12-17---native-plugin-compatibility-findings)
+are recorded in project memory.
