@@ -21,15 +21,16 @@ try:
 except ImportError as error:  # pragma: no cover - exercised only on an invalid host
     raise SystemExit("PyYAML is required to validate the registry") from error
 
+from generate_manifests import (
+    MARKETPLACE_PATHS,
+    SEMVER_PATTERN,
+    VERSION_DIR_PATTERN,
+    ManifestError,
+    read_marketplace,
+    render_marketplaces,
+)
 
 NAME_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-SEMVER_PATTERN = re.compile(
-    r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
-    r"(?:-((?:0|[1-9]\d*|[a-zA-Z-][0-9A-Za-z-]*)"
-    r"(?:\.(?:0|[1-9]\d*|[a-zA-Z-][0-9A-Za-z-]*))*))?"
-    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
-)
-VERSION_DIR_PATTERN = re.compile(r"v(" + SEMVER_PATTERN.pattern + r")")
 DEPENDENCY_PATTERN = re.compile(
     r"([a-z0-9]+(?:-[a-z0-9]+)*)/([a-z0-9]+(?:-[a-z0-9]+)*)@(" + SEMVER_PATTERN.pattern + r")"
 )
@@ -183,6 +184,7 @@ class RegistryValidator:
         self.current: dict[tuple[str, str], ReleasedSkill] = {}
         self.packages: set[tuple[str, str]] = set()
         self.plugin_roots: set[str] = set()
+        self.current_plugins: dict[str, dict[str, str]] = {}
         self.withdrawn: dict[str, dict[str, Any]] = {}
 
     def error(self, path: Path | str, message: str) -> None:
@@ -217,6 +219,7 @@ class RegistryValidator:
                     continue
                 self.validate_package(namespace, package_path)
         self.validate_plugins()
+        self.validate_marketplaces()
         self.validate_dependencies()
         for namespace_path in sorted(skills_root.iterdir()):
             if namespace_path.is_dir() and not namespace_path.is_symlink():
@@ -396,9 +399,28 @@ class RegistryValidator:
             return
         if latest_version is not None and latest_version != max(versions, key=semver_key):
             self.error(package_path / "latest", "must target the highest published semantic version")
+        if latest_version is not None:
+            self.current_plugins.setdefault(namespace, {})[package_path.name] = latest_version
         for version_path in versions.values():
             self.plugin_roots.add(version_path.relative_to(self.root).as_posix())
             self.validate_plugin_version(namespace, package_path.name, version_path)
+
+    def validate_marketplaces(self) -> None:
+        marketplaces = render_marketplaces(self.current_plugins)
+        for path in MARKETPLACE_PATHS:
+            expected = marketplaces.get(path)
+            try:
+                actual = read_marketplace(self.root, path)
+            except (ManifestError, OSError) as error:
+                self.error(path, f"cannot read marketplace: {error}; run task manifest")
+                continue
+            if expected is None:
+                if actual is not None:
+                    self.error(path, "marketplace is obsolete; run task manifest")
+            elif actual is None:
+                self.error(path, "marketplace is missing; run task manifest")
+            elif actual != expected.encode():
+                self.error(path, "marketplace is stale; run task manifest")
 
     def validate_plugin_version(self, namespace: str, plugin_id: str, version_path: Path) -> None:
         error_count = len(self.errors)
@@ -772,11 +794,12 @@ class RegistryValidator:
             for (package_namespace, skill_id), release in self.current.items()
             if package_namespace == namespace
         }
-        if not current_packages:
+        current_plugins = self.current_plugins.get(namespace, {})
+        if not current_packages and not current_plugins:
             if path.exists() or path.is_symlink():
-                self.error(path, "must not exist without namespace packages")
+                self.error(path, "must not exist without namespace packages or plugins")
             return
-        if namespace != "workspace" and not path.exists() and not path.is_symlink():
+        if not path.exists() and not path.is_symlink() and (namespace != "workspace" or not current_packages):
             return
         if not path.is_file() or path.is_symlink():
             self.error(path, "namespace manifest must be a real file")
@@ -789,7 +812,7 @@ class RegistryValidator:
         except (OSError, UnicodeError, ValueError) as error:
             self.error(path, str(error))
             return
-        allowed = {"schema_version", "namespace", "packages", "bundles"}
+        allowed = {"schema_version", "namespace", "packages", "bundles", "plugins"}
         provenance_fields = {
             "toolkit_version", "source_repository", "source_revision",
             "workspace_docs_compatibility", "minimum_skm_version",
@@ -816,6 +839,23 @@ class RegistryValidator:
         if any(not NAME_PATTERN.fullmatch(skill_id) or not SEMVER_PATTERN.fullmatch(version)
                for skill_id, version in packages_value.items()):
             self.error(path, "packages contain an invalid exact coordinate")
+
+        if "plugins" in manifest:
+            plugins = manifest["plugins"]
+            if not isinstance(plugins, dict):
+                self.error(path, "plugins must map plugin ids to exact version strings")
+            else:
+                for plugin_id, version in plugins.items():
+                    if (not isinstance(plugin_id, str) or not NAME_PATTERN.fullmatch(plugin_id)
+                            or not isinstance(version, str) or not SEMVER_PATTERN.fullmatch(version)):
+                        self.error(path, f"plugins contain an invalid exact coordinate for {plugin_id!r}")
+                        continue
+                    if plugin_id not in current_plugins:
+                        self.error(path, f"unknown plugin: {plugin_id}")
+                    elif version != current_plugins[plugin_id]:
+                        self.error(path, f"plugin {plugin_id} must match latest version {current_plugins[plugin_id]}")
+                    if namespace == "workspace" and version != manifest.get("toolkit_version"):
+                        self.error(path, f"plugin {plugin_id} must match toolkit_version")
 
         bundles = manifest.get("bundles")
         if schema == 1 and "bundles" in manifest:
