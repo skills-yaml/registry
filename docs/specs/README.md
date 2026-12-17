@@ -23,13 +23,13 @@ release through `main`; record the integration and release events in the spec.
 
 ## Backlog
 
-- [Agent Portability Baseline For Registry Skills](backlog/agent-portability-baseline.md)
-- [Manage Agent Plugins In The Registry](backlog/manage-agent-plugins.md)
+None.
 
 ## Active Specs
 
-
-
+- [Agent Portability Baseline For Registry Skills](development/agent-portability-baseline.md)
+- [Build and Manage Skills Guide](development/skill-building-and-management-guide.md)
+- [Manage Agent Plugins In The Registry](development/manage-agent-plugins.md)
 - [Open A Docs Review For Each Upstream Release](development/notify-docs-on-upstream-release.md)
 
 ## Completed Specs

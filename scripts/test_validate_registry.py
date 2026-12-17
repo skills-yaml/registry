@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shutil
 import struct
@@ -17,10 +18,17 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from validate_registry import RegistryValidator  # noqa: E402
+from generate_manifests import MARKETPLACE_PATHS, current_plugins, render_marketplaces  # noqa: E402
+from validate_registry import MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES, RegistryValidator  # noqa: E402
 
 
 REVISION = "1" * 40
+PLUGIN_MANIFEST_PATHS = (
+    "plugin.json",
+    ".claude-plugin/plugin.json",
+    ".codex-plugin/plugin.json",
+    "gemini-extension.json",
+)
 
 
 def canonical_hash(files: dict[str, bytes]) -> str:
@@ -158,6 +166,38 @@ class RegistryValidatorTests(unittest.TestCase):
     def errors(self, base_ref: str | None = None) -> list[str]:
         return RegistryValidator(self.root, base_ref).validate()
 
+    def create_plugin(
+        self,
+        skill: Path,
+        namespace: str = "examples",
+        plugin_id: str = "fixture-plugin",
+        version: str = "1.0.0",
+    ) -> Path:
+        plugin = self.root / "plugins" / namespace / plugin_id / f"v{version}"
+        skill_id = skill.parent.name
+        shutil.copytree(skill, plugin / "skills" / skill_id)
+        manifest = {"name": plugin_id, "version": version, "skills": "skills"}
+        for relative in PLUGIN_MANIFEST_PATHS:
+            path = plugin / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+        coordinate = f"{skill.parents[1].name}/{skill_id}@{skill.name.removeprefix('v')}"
+        (plugin / "README.md").write_text(f"Includes `{coordinate}`.\n", encoding="utf-8")
+        latest = plugin.parent / "latest"
+        latest.unlink(missing_ok=True)
+        latest.symlink_to(plugin.name)
+        return plugin
+
+    def write_marketplaces(self) -> None:
+        marketplaces = render_marketplaces(current_plugins(self.root))
+        for relative in MARKETPLACE_PATHS:
+            path = self.root / relative
+            if relative in marketplaces:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(marketplaces[relative].encode())
+            else:
+                path.unlink(missing_ok=True)
+
     def replace_in_payload(self, package: Path, old: str, new: str) -> None:
         for skill_path in (package / "SKILL.md", package / "v0.1.0" / "SKILL.md"):
             skill_path.write_text(
@@ -231,6 +271,28 @@ class RegistryValidatorTests(unittest.TestCase):
         )
         self.write_manifest()
         self.assertEqual(self.errors(), [])
+
+    def test_accepts_64_character_names(self) -> None:
+        self.create_generic_package("a" * 64, "b" * 64)
+        self.assertEqual(self.errors(), [])
+
+    def test_rejects_65_character_skill_name(self) -> None:
+        skill_id = "b" * 65
+        self.create_generic_package("shared", skill_id)
+        self.assertIn(
+            f"skills/shared/{skill_id}: "
+            "skill directory must use kebab-case and be at most 64 characters",
+            self.errors(),
+        )
+
+    def test_rejects_65_character_namespace(self) -> None:
+        namespace = "a" * 65
+        self.create_generic_package(namespace, "helper")
+        self.assertIn(
+            f"skills/{namespace}: "
+            "namespace must use kebab-case and be at most 64 characters",
+            self.errors(),
+        )
 
     def test_rejects_root_current_drift(self) -> None:
         package = self.create_package("wk-spec")
@@ -311,6 +373,467 @@ class RegistryValidatorTests(unittest.TestCase):
         errors = self.errors()
         self.assertTrue(any("mapping keys must be scalar" in item for item in errors))
 
+    def test_accepts_valid_plugin(self) -> None:
+        skill = self.create_generic_package("examples", "runner")
+        for payload in (skill, skill / "v1.0.0"):
+            script = payload / "scripts" / "run.sh"
+            script.parent.mkdir()
+            script.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            script.chmod(0o755)
+        plugin = self.create_plugin(skill / "v1.0.0")
+        agents = plugin / "agents"
+        agents.mkdir()
+        (agents / "helper.md").write_text("---\nname: helper\n---\nHelp.\n", encoding="utf-8")
+        (agents / "other.yaml").write_text("name: other\ntools: [Read]\n", encoding="utf-8")
+        (agents / "group").mkdir()
+        (agents / "group" / "third.yml").write_text("name: third\nskills: [runner]\n", encoding="utf-8")
+        (plugin / "LICENSE").write_text("Fixture license\n", encoding="utf-8")
+        manifest = plugin / "plugin.json"
+        document = json.loads(manifest.read_text(encoding="utf-8"))
+        document.update(
+            agents=["agents/helper.md", "agents/other.yaml"],
+            homepage="https://example.org",
+            repository="https://example.org/source",
+        )
+        manifest.write_text(json.dumps(document), encoding="utf-8")
+        self.write_marketplaces()
+        self.assertEqual(self.errors(), [])
+
+    def test_accepts_plugin_name_boundaries(self) -> None:
+        namespace = "n" * 64
+        skill = self.create_generic_package(namespace, "runner")
+        self.create_plugin(skill / "v1.0.0", namespace=namespace, plugin_id="p" * 64)
+        self.write_marketplaces()
+        self.assertEqual(self.errors(), [])
+
+    def test_rejects_stale_or_missing_marketplaces(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        self.create_plugin(skill)
+        self.write_marketplaces()
+        self.assertEqual(self.errors(), [])
+        for relative in MARKETPLACE_PATHS:
+            with self.subTest(path=relative):
+                path = self.root / relative
+                original = path.read_bytes()
+                path.write_bytes(original.replace(b"\n", b"\r\n"))
+                self.assertEqual(self.errors(), [f"{relative}: marketplace is stale; run task manifest"])
+
+                path.unlink()
+                self.assertEqual(self.errors(), [f"{relative}: marketplace is missing; run task manifest"])
+                self.assertFalse(path.exists())
+
+                for entry_type in ("symlink", "directory"):
+                    with self.subTest(entry_type=entry_type):
+                        if entry_type == "symlink":
+                            path.symlink_to(self.root / "missing")
+                        else:
+                            path.mkdir()
+                        self.assertEqual(self.errors(), [
+                            f"{relative}: cannot read marketplace: marketplace must be a real file; run task manifest",
+                        ])
+                        if entry_type == "symlink":
+                            path.unlink()
+                        else:
+                            path.rmdir()
+                path.write_bytes(original)
+
+        shutil.rmtree(self.root / "plugins")
+        self.assertCountEqual(self.errors(), [
+            f"{relative}: marketplace is obsolete; run task manifest" for relative in MARKETPLACE_PATHS
+        ])
+
+    def test_accepts_plugin_namespace_manifest(self) -> None:
+        skill = self.create_generic_package("examples", "runner")
+        self.create_plugin(skill / "v1.0.0")
+        self.write_marketplaces()
+        (skill.parent / "manifest.yaml").write_text(
+            'schema_version: 2\nnamespace: examples\npackages:\n  runner: "1.0.0"\n'
+            'plugins:\n  fixture-plugin: "1.0.0"\n',
+            encoding="utf-8",
+        )
+        self.assertEqual(self.errors(), [])
+
+    def test_rejects_invalid_plugins_map(self) -> None:
+        skill = self.create_generic_package("examples", "runner")
+        self.create_plugin(skill / "v1.0.0")
+        self.write_marketplaces()
+        manifest = skill.parent / "manifest.yaml"
+        for plugins, message in (
+            (None, "plugins must map plugin ids to exact version strings"),
+            ({"ghost": "1.0.0"}, "unknown plugin: ghost"),
+            ({"Bad_Name": "1.0.0"}, "plugins contain an invalid exact coordinate for 'Bad_Name'"),
+            ({"fixture-plugin": "latest"}, "plugins contain an invalid exact coordinate for 'fixture-plugin'"),
+            ({"fixture-plugin": "2.0.0"}, "plugin fixture-plugin must match latest version 1.0.0"),
+        ):
+            with self.subTest(plugins=plugins):
+                manifest.write_text(yaml.safe_dump({
+                    "schema_version": 2, "namespace": "examples", "packages": {"runner": "1.0.0"},
+                    "plugins": plugins,
+                }), encoding="utf-8")
+                self.assertEqual(self.errors(), [f"skills/examples/manifest.yaml: {message}"])
+
+    def test_rejects_workspace_plugin_toolkit_mismatch(self) -> None:
+        skill = self.create_package("wk-spec") / "v0.1.0"
+        manifest = self.write_bundle_manifest()
+        original = manifest.read_text(encoding="utf-8")
+        for version, errors in (
+            ("0.2.0", ["skills/workspace/manifest.yaml: plugin fixture-plugin must match toolkit_version"]),
+            ("0.3.0", []),
+        ):
+            with self.subTest(version=version):
+                self.create_plugin(skill, namespace="workspace", version=version)
+                self.write_marketplaces()
+                manifest.write_text(original + f'plugins:\n  fixture-plugin: "{version}"\n', encoding="utf-8")
+                self.assertEqual(self.errors(), errors)
+
+    def test_accepts_plugin_only_namespace(self) -> None:
+        version = self.root / "plugins/examples/fixture-plugin/v1.0.0"
+        version.mkdir(parents=True)
+        (version / "plugin.json").write_text('{"name":"fixture-plugin","version":"1.0.0"}', encoding="utf-8")
+        (version / "README.md").write_text("Fixture plugin.\n", encoding="utf-8")
+        (version.parent / "latest").symlink_to(version.name)
+        self.write_marketplaces()
+        self.assertEqual(self.errors(), [])
+
+        manifest = self.root / "skills/examples/manifest.yaml"
+        manifest.parent.mkdir()
+        manifest.write_text(
+            'schema_version: 2\nnamespace: examples\npackages: {}\nplugins:\n  fixture-plugin: "1.0.0"\n',
+            encoding="utf-8",
+        )
+        self.assertEqual(self.errors(), [])
+
+    def test_rejects_invalid_plugin_names(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        for invalid in ("Bad_Name", "a" * 65):
+            for namespace, plugin_id, message in (
+                (invalid, "fixture-plugin", "namespace must use kebab-case"),
+                ("examples", invalid, "plugin directory must use kebab-case"),
+            ):
+                with self.subTest(namespace=namespace, plugin_id=plugin_id):
+                    plugin = self.create_plugin(skill, namespace=namespace, plugin_id=plugin_id)
+                    path = plugin.parent.parent if namespace == invalid else plugin.parent
+                    self.assertIn(f"{path.relative_to(self.root)}: {message}", "\n".join(self.errors()))
+
+    def test_rejects_invalid_plugin_layout(self) -> None:
+        for relative, label in (
+            ("plugins", ""),
+            ("plugins/examples", "namespace "),
+            ("plugins/examples/fixture-plugin", "plugin package "),
+        ):
+            path = self.root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            for entry_type in ("file", "symlink", "dangling symlink"):
+                with self.subTest(path=relative, entry_type=entry_type):
+                    if entry_type == "file":
+                        path.touch()
+                    else:
+                        target = "skills" if entry_type == "symlink" else "missing"
+                        path.symlink_to(self.root / target)
+                    self.assertIn(f"{relative}: {label}must be a real directory", self.errors())
+                    path.unlink()
+
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        plugin = self.create_plugin(skill)
+        package = plugin.parent
+        for name, symlink, message in (
+            ("default", True, "plugin package may contain only exact versions and latest"),
+            ("payload.txt", False, "plugin package may contain only exact versions and latest"),
+            ("v1.0", False, "plugin package may contain only exact versions and latest"),
+            ("v2.0.0", True, "exact version must be a real directory"),
+            ("v3.0.0", False, "exact version must be a real directory"),
+        ):
+            with self.subTest(entry=name):
+                entry = package / name
+                if symlink:
+                    entry.symlink_to(plugin.name)
+                elif name == "v1.0":
+                    entry.mkdir()
+                else:
+                    entry.touch()
+                self.assertIn(f"{entry.relative_to(self.root)}: {message}", self.errors())
+                if name == "v1.0":
+                    entry.rmdir()
+                else:
+                    entry.unlink()
+        shutil.rmtree(plugin)
+        self.assertIn("must contain at least one exact version directory", "\n".join(self.errors()))
+
+    def test_rejects_invalid_plugin_latest(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        older = self.create_plugin(skill)
+        newer = self.create_plugin(skill, version="10.0.0")
+        latest = older.parent / "latest"
+        latest.unlink()
+        indirect = older.parent / "v3.0.0"
+        indirect.symlink_to(newer.name)
+        for target, message in (
+            (None, "required alias must be a symlink"),
+            ("directory", "required alias must be a symlink"),
+            ("v4.0.0", "alias target must be a real exact version directory"),
+            (str(newer), "alias must target one contained exact version directory"),
+            ("../fixture-plugin/v10.0.0", "alias must target one contained exact version directory"),
+            (indirect.name, "alias target must be a real exact version directory"),
+            (older.name, "must target the highest published semantic version"),
+        ):
+            with self.subTest(target=target):
+                if target == "directory":
+                    latest.mkdir()
+                elif target is not None:
+                    latest.symlink_to(target)
+                self.assertIn(f"{latest.relative_to(self.root)}: {message}", self.errors())
+                if target == "directory":
+                    latest.rmdir()
+                else:
+                    latest.unlink(missing_ok=True)
+        indirect.unlink()
+        latest.symlink_to(newer.name)
+        self.write_marketplaces()
+        self.assertEqual(self.errors(), [])
+        (older / "plugin.json").write_text("{}", encoding="utf-8")
+        self.assertIn(
+            f"{(older / 'plugin.json').relative_to(self.root)}: manifest name must be fixture-plugin",
+            self.errors(),
+        )
+
+    def test_rejects_invalid_plugin_manifests(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        plugin = self.create_plugin(skill)
+        for relative in PLUGIN_MANIFEST_PATHS:
+            manifest = plugin / relative
+            valid = manifest.read_text(encoding="utf-8")
+            for content, message in (
+                (b"{", "invalid JSON manifest"),
+                (b"\xff", "invalid JSON manifest"),
+                (b"[]", "plugin manifest must be a JSON object"),
+                (b'{"version":"1.0.0"}', "manifest name must be fixture-plugin"),
+                (b'{"name":"elsewhere","version":"1.0.0"}', "manifest name must be fixture-plugin"),
+                (b'{"name":"fixture-plugin"}', "manifest version must be 1.0.0"),
+                (b'{"name":"fixture-plugin","version":"v1.0.0"}', "manifest version must be 1.0.0"),
+                (
+                    b'{"name":"fixture-plugin","version":"1.0.0","skills":"../bad","skills":"skills"}',
+                    "invalid JSON manifest: duplicate JSON key 'skills'",
+                ),
+                (
+                    b'{"name":"fixture-plugin","version":"1.0.0","description":NaN}',
+                    "invalid JSON manifest: invalid JSON constant NaN",
+                ),
+            ):
+                with self.subTest(manifest=relative, content=content):
+                    manifest.write_bytes(content)
+                    self.assertIn(f"{manifest.relative_to(self.root)}: {message}", "\n".join(self.errors()))
+            manifest.write_text(valid, encoding="utf-8")
+        (plugin / "plugin.json").unlink()
+        self.assertIn("plugin.json: required plugin file must be a real file", "\n".join(self.errors()))
+
+    def test_rejects_plugin_payload_symlinks(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        plugin = self.create_plugin(skill)
+        for relative, target, entry_type in (
+            ("linked-file", "README.md", "files"),
+            ("linked-dir", "skills", "directories"),
+            ("skills/runner/escape", "../../../outside", "files"),
+            ("skills/runner/linked-dir", str(skill), "directories"),
+        ):
+            with self.subTest(path=relative):
+                link = plugin / relative
+                link.symlink_to(target)
+                self.assertIn(
+                    f"{link.relative_to(self.root)}: payload {entry_type} must not be symlinks",
+                    self.errors(),
+                )
+                link.unlink()
+        fifo = plugin / "pipe"
+        os.mkfifo(fifo)
+        self.assertIn(f"{fifo.relative_to(self.root)}: unsupported payload entry type", self.errors())
+
+    def test_rejects_plugin_resource_limits(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        for limit, unit in ((MAX_PACKAGE_FILES, "files"), (MAX_PACKAGE_BYTES, "bytes")):
+            with self.subTest(unit=unit):
+                plugin = self.create_plugin(skill, plugin_id=f"too-many-{unit}")
+                if unit == "files":
+                    agents = plugin / "agents"
+                    agents.mkdir()
+                    for index in range(limit):
+                        (agents / f"agent-{index}.yaml").touch()
+                else:
+                    with (plugin / "LICENSE").open("wb") as stream:
+                        stream.truncate(limit + 1)
+                (plugin / "plugin.json").write_text("{", encoding="utf-8")
+                self.write_marketplaces()
+                self.assertEqual(self.errors(), [
+                    f"{plugin.relative_to(self.root)}: package payload exceeds {limit} {unit}",
+                ])
+                shutil.rmtree(plugin.parent)
+
+    def test_rejects_plugin_manifest_keys(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        manifest = self.create_plugin(skill) / ".claude-plugin" / "plugin.json"
+        valid = json.loads(manifest.read_text(encoding="utf-8"))
+        for key in (
+            "hooks", "mcpServers", "lspServers", "commands", "apps", "settings",
+            "excludeTools", "contextFileName", "unknown",
+        ):
+            with self.subTest(key=key):
+                manifest.write_text(json.dumps({**valid, key: {}}), encoding="utf-8")
+                self.assertIn(f"plugin manifest key {key!r} is not allowed", "\n".join(self.errors()))
+
+    def test_rejects_plugin_manifest_paths(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        manifest = self.create_plugin(skill) / "plugin.json"
+        valid = json.loads(manifest.read_text(encoding="utf-8"))
+        for key in ("skills", "agents"):
+            for value in (
+                "a/../b", "/tmp/b", "https://example.org/b", "file:b", "a\\b",
+                "a//b", "./b", "a/./b", "b/", "", None, 7, {}, ["allowed", "../b"],
+            ):
+                with self.subTest(key=key, value=value):
+                    manifest.write_text(json.dumps({**valid, key: value}), encoding="utf-8")
+                    self.assertIn(f"manifest {key} path must be relative and normalized", "\n".join(self.errors()))
+
+    def test_rejects_plugin_content(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        plugin = self.create_plugin(skill)
+        for relative, message in (
+            ("commands/", "directory is not allowed"),
+            ("hooks/", "directory is not allowed"),
+            ("bin/", "directory is not allowed"),
+            ("unknown/", "directory is not allowed"),
+            ("settings.json", "file is not allowed"),
+            ("mcp.json", "file is not allowed"),
+            (".mcp.json", "file is not allowed"),
+            (".app.json", "file is not allowed"),
+            ("unknown.txt", "file is not allowed"),
+            (".claude-plugin/other.json", "entry is not allowed in vendor manifest directory"),
+            (".codex-plugin/empty/", "entry is not allowed in vendor manifest directory"),
+            ("skills/loose.md", "embedded skill must be a directory"),
+        ):
+            with self.subTest(path=relative):
+                path = plugin / relative
+                if relative.endswith("/"):
+                    path.mkdir()
+                else:
+                    path.touch()
+                self.assertIn(f"{path.relative_to(self.root)}: {message}", "\n".join(self.errors()))
+                if path.is_dir():
+                    path.rmdir()
+                else:
+                    path.unlink()
+
+    def test_rejects_invalid_plugin_agents(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        agents = self.create_plugin(skill) / "agents"
+        agents.mkdir()
+        for name, content, message in (
+            ("bad.json", b"{}", "agent definition must be a Markdown or YAML file"),
+            ("bad.md", b"# No frontmatter", "must start with YAML frontmatter"),
+            ("bad.yaml", b"name: [", "invalid YAML"),
+            ("bad.yaml", b"[]", "must be a mapping"),
+            ("bad.yaml", b"\xff", "can't decode byte"),
+            ("bad.yml", b"name: one\nname: two\n", "duplicate YAML key: name"),
+            ("bad.md", b"---\nhooks: []\n---\n", "agent definition key 'hooks' is not allowed"),
+            ("bad.yaml", b"mcpServers: {}\n", "agent definition key 'mcpServers' is not allowed"),
+            ("bad.yml", b"permissionMode: default\n", "agent definition key 'permissionMode' is not allowed"),
+            ("bad.yml", b"unknown: true\n", "agent definition key 'unknown' is not allowed"),
+        ):
+            with self.subTest(name=name, content=content):
+                path = agents / name
+                path.write_bytes(content)
+                self.assertIn(message, "\n".join(self.errors()))
+                path.unlink()
+
+    def test_rejects_plugin_executables(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        plugin = self.create_plugin(skill)
+        agent = plugin / "agents" / "helper.yaml"
+        agent.parent.mkdir()
+        agent.write_text("name: helper\n", encoding="utf-8")
+        for path, mode in ((plugin / "plugin.json", 0o744), (plugin / "README.md", 0o654), (agent, 0o645)):
+            with self.subTest(path=path, mode=mode):
+                path.chmod(mode)
+                self.assertIn(
+                    f"{path.relative_to(self.root)}: executable files are only allowed inside embedded skills",
+                    self.errors(),
+                )
+                path.chmod(0o644)
+
+    def test_accepts_embedded_skill_versions(self) -> None:
+        workspace = self.create_package("wk-spec")
+        self.write_manifest()
+        legacy = self.create_generic_package("examples", "runner")
+        shutil.copytree(legacy / "v1.0.0", legacy / "v2.0.0")
+        for path in (legacy / "v2.0.0" / "SKILL.md", legacy / "SKILL.md"):
+            path.write_text(path.read_text(encoding="utf-8").replace("1.0.0", "2.0.0"), encoding="utf-8")
+        (legacy / "latest").unlink()
+        (legacy / "latest").symlink_to("v2.0.0")
+        plugin = self.create_plugin(workspace / "v0.1.0", namespace="workspace")
+        shutil.copytree(legacy / "v1.0.0", plugin / "skills" / "runner")
+        (plugin / "README.md").write_text(
+            "Includes examples/runner@1.0.0 and workspace/wk-spec@0.1.0.\n",
+            encoding="utf-8",
+        )
+        self.write_marketplaces()
+        self.assertEqual(self.errors(), [])
+
+    def test_rejects_invalid_embedded_skill_reference(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        embedded = self.create_plugin(skill) / "skills" / "runner" / "SKILL.md"
+        embedded.unlink()
+        self.assertIn("skills/runner/SKILL.md: cannot read", "\n".join(self.errors()))
+        for field, message in (
+            ("metadata: invalid", "metadata must be a mapping"),
+            ("metadata:\n  skm-version: [1, 0, 0]", "metadata skm-version must be a string"),
+            ("", "embedded skill must declare an exact semantic version"),
+            ("version: latest", "embedded skill must declare an exact semantic version"),
+            ("version: 9.0.0", "embedded skill release is not published: examples/runner@9.0.0"),
+        ):
+            with self.subTest(field=field):
+                embedded.write_text(f"---\nname: runner\n{field}\n---\n", encoding="utf-8")
+                self.assertIn(message, "\n".join(self.errors()))
+
+    def test_rejects_embedded_skill_drift(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        (skill / "reference.txt").write_text("Fixture reference\n", encoding="utf-8")
+        shutil.copy2(skill / "reference.txt", skill.parent)
+        for change in ("bytes", "added file", "removed file", "executable bit", "permission bit"):
+            with self.subTest(change=change):
+                plugin = self.create_plugin(skill)
+                embedded = plugin / "skills" / "runner"
+                reference = embedded / "reference.txt"
+                if change == "bytes":
+                    reference.write_text("Changed reference\n", encoding="utf-8")
+                elif change == "added file":
+                    (embedded / "extra.txt").touch()
+                elif change == "removed file":
+                    reference.unlink()
+                elif change == "executable bit":
+                    reference.chmod(0o744)
+                else:
+                    reference.chmod(0o600)
+                self.assertIn("embedded skill must exactly match examples/runner@1.0.0", "\n".join(self.errors()))
+                shutil.rmtree(plugin)
+
+    def test_rejects_plugin_readme_mismatch(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        readme = self.create_plugin(skill) / "README.md"
+        readme.unlink()
+        self.assertIn("README.md: required plugin file must be a real file", "\n".join(self.errors()))
+        coordinate = "examples/runner@1.0.0"
+        for content, message in (
+            ("", f"missing embedded skill coordinate {coordinate}"),
+            ("other/examples/runner@1.0.0", f"missing embedded skill coordinate {coordinate}"),
+            ("examples/runner@1.0.0.1", f"missing embedded skill coordinate {coordinate}"),
+            (f"{coordinate} examples/extra@1.0.0", "extra embedded skill coordinate examples/extra@1.0.0"),
+            ("other/runner@1.0.0", "embedded skill release is not published: other/runner@1.0.0"),
+            ("examples/wrong@1.0.0", "extra embedded skill coordinate examples/wrong@1.0.0"),
+            ("examples/runner@2.0.0", "extra embedded skill coordinate examples/runner@2.0.0"),
+            (f"{coordinate}\n`{coordinate}`", f"duplicate embedded skill coordinate {coordinate}"),
+        ):
+            with self.subTest(content=content):
+                readme.write_text(content, encoding="utf-8")
+                self.assertIn(message, "\n".join(self.errors()))
+
     def commit_baseline(self) -> None:
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
         subprocess.run(["git", "add", "."], cwd=self.root, check=True)
@@ -341,15 +864,18 @@ class RegistryValidatorTests(unittest.TestCase):
             (package / alias).unlink()
             (package / alias).symlink_to(f"v{new}")
 
-    def write_withdrawal(self, coordinate: str, **overrides: object) -> None:
-        entry: dict[str, object] = {
-            "coordinate": coordinate,
-            "withdrawn": "2026-09-19",
-            "reason": "Disclosed private infrastructure.",
-        }
-        entry.update(overrides)
+    def write_withdrawal(self, *coordinates: str, **overrides: object) -> None:
+        entries = [
+            {
+                "coordinate": coordinate,
+                "withdrawn": "2026-09-19",
+                "reason": "Disclosed private infrastructure.",
+                **overrides,
+            }
+            for coordinate in coordinates
+        ]
         (self.root / "WITHDRAWN.yaml").write_text(
-            yaml.safe_dump({"schema_version": 1, "withdrawn": [entry]}, sort_keys=False),
+            yaml.safe_dump({"schema_version": 1, "withdrawn": entries}, sort_keys=False),
             encoding="utf-8",
         )
 
@@ -416,6 +942,97 @@ class RegistryValidatorTests(unittest.TestCase):
         self.supersede_generic_package(package, "1.0.0", "1.1.0")
         self.write_withdrawal("system/host-tools@1.0.0", reason="  ")
         self.assertTrue(any("non-empty reason" in item for item in self.errors("HEAD")))
+
+    def test_rejects_mutation_of_published_plugin_version(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        plugin = self.create_plugin(skill)
+        self.write_marketplaces()
+        self.commit_baseline()
+        with (plugin / "README.md").open("a", encoding="utf-8") as readme:
+            readme.write("\nAdditional documentation.\n")
+        self.assertEqual(self.errors("HEAD"), [
+            "registry: published exact versions are immutable relative to HEAD; "
+            "changed entries: plugins/examples/fixture-plugin/v1.0.0/README.md",
+        ])
+
+    def test_requires_plugin_withdrawal_to_remove_published_version(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        plugin = self.create_plugin(skill)
+        self.write_marketplaces()
+        self.commit_baseline()
+        shutil.rmtree(plugin.parent)
+        self.write_marketplaces()
+        expected = (
+            "published exact versions are immutable relative to HEAD; "
+            "changed entries: plugins/examples/fixture-plugin/v1.0.0/"
+        )
+        self.assertIn(expected, "\n".join(self.errors("HEAD")))
+        self.write_withdrawal("examples/fixture-plugin@1.0.0")
+        self.assertIn(expected, "\n".join(self.errors("HEAD")))
+        self.write_withdrawal("plugin:examples/fixture-plugin@1.0.0")
+        self.assertEqual(self.errors("HEAD"), [])
+
+    def test_rejects_withdrawal_of_plugin_version_still_published(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        self.create_plugin(skill)
+        self.write_marketplaces()
+        self.commit_baseline()
+        self.write_withdrawal("plugin:examples/fixture-plugin@1.0.0")
+        self.assertIn(
+            "plugins/examples/fixture-plugin/v1.0.0: withdrawn release "
+            "plugin:examples/fixture-plugin@1.0.0 must be removed from the tree",
+            self.errors("HEAD"),
+        )
+
+    def test_rejects_malformed_plugin_withdrawal_coordinates(self) -> None:
+        coordinates = (
+            "plugin:../fixture-plugin@1.0.0",
+            "plugin:examples/fixture-plugin@latest",
+            "plugin:plugin:examples/fixture-plugin@1.0.0",
+        )
+        self.write_withdrawal(*coordinates)
+        self.assertCountEqual(self.errors(), [
+            f"WITHDRAWN.yaml: invalid withdrawn coordinate {coordinate!r}"
+            for coordinate in coordinates
+        ])
+
+    def test_requires_withdrawal_of_plugin_embedding_withdrawn_skill(self) -> None:
+        skill = self.create_generic_package("examples", "runner")
+        plugin = self.create_plugin(skill / "v1.0.0")
+        other_skill = self.create_generic_package("examples", "other-runner")
+        self.create_plugin(other_skill / "v1.0.0", version="1.1.0")
+        self.write_marketplaces()
+        self.commit_baseline()
+        self.supersede_generic_package(skill, "1.0.0", "1.1.0")
+        self.write_withdrawal("examples/runner@1.0.0")
+        self.assertEqual(self.errors("HEAD"), [
+            "plugins/examples/fixture-plugin/v1.0.0/skills/runner: "
+            "plugin embeds withdrawn skill examples/runner@1.0.0",
+        ])
+        shutil.rmtree(plugin)
+        self.write_withdrawal("examples/runner@1.0.0", "plugin:examples/fixture-plugin@1.0.0")
+        self.write_marketplaces()
+        self.assertEqual(self.errors("HEAD"), [])
+
+    def test_limits_new_versions_per_plugin_relative_to_base(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        self.create_plugin(skill)
+        self.write_marketplaces()
+        self.commit_baseline()
+        self.create_plugin(skill, version="1.1.0")
+        self.create_plugin(skill, plugin_id="new-plugin")
+        self.write_marketplaces()
+        self.assertEqual(self.errors("HEAD"), [])
+        self.create_plugin(skill, version="1.2.0")
+        self.create_plugin(skill, plugin_id="new-plugin", version="1.1.0")
+        self.write_marketplaces()
+        self.assertEqual(self.errors("HEAD"), [
+            "plugins/examples/fixture-plugin: at most one new exact version is allowed relative to HEAD; "
+            "added: v1.1.0, v1.2.0",
+            "plugins/examples/new-plugin: at most one new exact version is allowed relative to HEAD; "
+            "added: v1.0.0, v1.1.0",
+        ])
+        self.assertEqual(self.errors(), [])
 
 
 if __name__ == "__main__":

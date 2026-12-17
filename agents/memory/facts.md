@@ -39,3 +39,28 @@ schema-2 `workspace/all-workspace-skills` bundle has all 20 members and no
 synthetic skill package. Released SKM 0.7 previewed and installed the bundle
 from the live Registry in a clean project, passed `skm check`, and planned no
 additions on repetition. Existing exact versions remain additive and immutable.
+
+## 2026-12-17 - Native Plugin Compatibility Findings
+
+- Type: fact
+- Source: spec
+- Confidence: high
+- Review: none
+- Supersedes: none
+
+Content:
+
+- Q1. Gemini CLI installed from the local exact version directory without
+  `--ref`.
+- Q2. Claude Code and Copilot CLI installed from relative sources in
+  `.claude-plugin/marketplace.json`, and Codex from local relative sources in
+  `.agents/plugins/marketplace.json`. Cursor required authentication before
+  its catalog could be verified. Antigravity rejected the tested relative
+  sources.
+- Q3. Pinned marketplace installation remains unverified. Confirmed
+  marketplace installs used unpinned manual registration.
+- Q4. Git resolved the slash-separated `plugin/<namespace>/<id>/v<semver>`
+  tag.
+
+See the [dated plugin probes](../../docs/specs/development/manage-agent-plugins.md#10-resolved-questions)
+for CLI versions and details.
