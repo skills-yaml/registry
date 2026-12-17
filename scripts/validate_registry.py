@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import stat
@@ -50,6 +51,17 @@ WORKSPACE_METADATA = {
 }
 MAX_PACKAGE_FILES = 256
 MAX_PACKAGE_BYTES = 10 * 1024 * 1024
+PLUGIN_MANIFESTS = {
+    "plugin.json",
+    ".claude-plugin/plugin.json",
+    ".codex-plugin/plugin.json",
+    "gemini-extension.json",
+}
+PLUGIN_MANIFEST_KEYS = {
+    "name", "version", "description", "author", "homepage",
+    "repository", "license", "keywords", "skills", "agents",
+}
+PLUGIN_AGENT_KEYS = {"name", "description", "model", "tools", "skills"}
 
 
 class UniqueKeyLoader(yaml.SafeLoader):
@@ -203,6 +215,7 @@ class RegistryValidator:
                     self.error(package_path, "skill package must be a real directory")
                     continue
                 self.validate_package(namespace, package_path)
+        self.validate_plugins()
         self.validate_dependencies()
         for namespace_path in sorted(skills_root.iterdir()):
             if namespace_path.is_dir() and not namespace_path.is_symlink():
@@ -268,6 +281,26 @@ class RegistryValidator:
                     f"withdrawn release {coordinate} must be removed from the tree",
                 )
 
+    def validate_alias(self, package_path: Path, alias: str) -> str | None:
+        alias_path = package_path / alias
+        if not alias_path.is_symlink():
+            self.error(alias_path, "required alias must be a symlink")
+            return None
+        target = os.readlink(alias_path)
+        if "/" in target or "\\" in target or not VERSION_DIR_PATTERN.fullmatch(target):
+            self.error(alias_path, "alias must target one contained exact version directory")
+            return None
+        target_path = package_path / target
+        if target_path.is_symlink() or not target_path.is_dir():
+            self.error(alias_path, "alias target must be a real exact version directory")
+            return None
+        try:
+            target_path.resolve(strict=True).relative_to(package_path.resolve(strict=True))
+        except (OSError, RuntimeError, ValueError):
+            self.error(alias_path, "alias target escapes its package")
+            return None
+        return target.removeprefix("v")
+
     def validate_package(self, namespace: str, package_path: Path) -> None:
         skill_id = package_path.name
         self.packages.add((namespace, skill_id))
@@ -277,24 +310,9 @@ class RegistryValidator:
 
         aliases: dict[str, str] = {}
         for alias in ("latest", "default"):
-            alias_path = package_path / alias
-            if not alias_path.is_symlink():
-                self.error(alias_path, "required alias must be a symlink")
-                continue
-            target = os.readlink(alias_path)
-            if "/" in target or "\\" in target or not VERSION_DIR_PATTERN.fullmatch(target):
-                self.error(alias_path, "alias must target one contained exact version directory")
-                continue
-            target_path = package_path / target
-            if target_path.is_symlink() or not target_path.is_dir():
-                self.error(alias_path, "alias target must be a real exact version directory")
-                continue
-            try:
-                target_path.resolve(strict=True).relative_to(package_path.resolve(strict=True))
-            except (OSError, RuntimeError, ValueError):
-                self.error(alias_path, "alias target escapes its package")
-                continue
-            aliases[alias] = target.removeprefix("v")
+            version = self.validate_alias(package_path, alias)
+            if version is not None:
+                aliases[alias] = version
 
         versions: dict[str, Path] = {}
         for child in sorted(package_path.iterdir()):
@@ -332,6 +350,224 @@ class RegistryValidator:
             if release.coordinate in self.releases:
                 self.error(version_path, f"duplicate release coordinate {release.coordinate}")
             self.releases[release.coordinate] = release
+
+    def validate_plugins(self) -> None:
+        plugins_root = self.root / "plugins"
+        if not plugins_root.is_symlink() and not plugins_root.exists():
+            return
+        if plugins_root.is_symlink() or not plugins_root.is_dir():
+            self.error(plugins_root, "must be a real directory")
+            return
+        for namespace_path in sorted(plugins_root.iterdir()):
+            if namespace_path.is_symlink() or not namespace_path.is_dir():
+                self.error(namespace_path, "namespace must be a real directory")
+                continue
+            namespace = namespace_path.name
+            if len(namespace) > 64 or not NAME_PATTERN.fullmatch(namespace):
+                self.error(namespace_path, "namespace must use kebab-case and be at most 64 characters")
+                continue
+            for package_path in sorted(namespace_path.iterdir()):
+                plugin_id = package_path.name
+                if package_path.is_symlink() or not package_path.is_dir():
+                    self.error(package_path, "plugin package must be a real directory")
+                elif len(plugin_id) > 64 or not NAME_PATTERN.fullmatch(plugin_id):
+                    self.error(package_path, "plugin directory must use kebab-case and be at most 64 characters")
+                else:
+                    self.validate_plugin_package(namespace, package_path)
+
+    def validate_plugin_package(self, namespace: str, package_path: Path) -> None:
+        latest_version = self.validate_alias(package_path, "latest")
+        versions: dict[str, Path] = {}
+        for child in sorted(package_path.iterdir()):
+            if child.name == "latest":
+                continue
+            if not VERSION_DIR_PATTERN.fullmatch(child.name):
+                self.error(child, "plugin package may contain only exact versions and latest")
+            elif child.is_symlink() or not child.is_dir():
+                self.error(child, "exact version must be a real directory")
+            else:
+                versions[child.name.removeprefix("v")] = child
+        if not versions:
+            self.error(package_path, "must contain at least one exact version directory")
+            return
+        if latest_version is not None and latest_version != max(versions, key=semver_key):
+            self.error(package_path / "latest", "must target the highest published semantic version")
+        for version_path in versions.values():
+            self.validate_plugin_version(namespace, package_path.name, version_path)
+
+    def validate_plugin_version(self, namespace: str, plugin_id: str, version_path: Path) -> None:
+        error_count = len(self.errors)
+        try:
+            snapshot = self.payload_snapshot(version_path, excluded=set())
+        except OSError as error:
+            self.error(version_path, f"cannot read plugin payload: {error}")
+            return
+        if len(self.errors) != error_count:
+            return
+        for required in ("plugin.json", "README.md"):
+            if required not in snapshot:
+                self.error(version_path / required, "required plugin file must be a real file")
+
+        for child in sorted(version_path.iterdir()):
+            if not child.is_dir():
+                if child.name not in PLUGIN_MANIFESTS | {"README.md", "LICENSE"}:
+                    self.error(child, "file is not allowed in plugin payload")
+            elif child.name == "agents":
+                continue
+            elif child.name == "skills":
+                for skill in sorted(child.iterdir()):
+                    if not skill.is_dir():
+                        self.error(skill, "embedded skill must be a directory")
+            elif f"{child.name}/plugin.json" in PLUGIN_MANIFESTS:
+                if f"{child.name}/plugin.json" not in snapshot:
+                    self.error(child / "plugin.json", "vendor manifest must be a real file")
+                for entry in sorted(child.iterdir()):
+                    if entry.name != "plugin.json":
+                        self.error(entry, "entry is not allowed in vendor manifest directory")
+            else:
+                self.error(child, "directory is not allowed in plugin payload")
+
+        version = version_path.name.removeprefix("v")
+        for relative in sorted(snapshot):
+            if relative.startswith("skills/"):
+                continue
+            path = version_path / relative
+            if path.stat().st_mode & 0o111:
+                self.error(path, "executable files are only allowed inside embedded skills")
+            if relative in PLUGIN_MANIFESTS:
+                self.validate_plugin_manifest(path, plugin_id, version)
+            elif relative.startswith("agents/"):
+                self.validate_plugin_agent(path)
+
+        if "README.md" in snapshot:
+            self.validate_embedded_skills(namespace, version_path)
+
+    def validate_plugin_manifest(self, path: Path, plugin_id: str, version: str) -> None:
+        def unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+            document: dict[str, Any] = {}
+            for key, value in pairs:
+                if key in document:
+                    raise ValueError(f"duplicate JSON key {key!r}")
+                document[key] = value
+            return document
+
+        def invalid_constant(value: str) -> None:
+            raise ValueError(f"invalid JSON constant {value}")
+
+        try:
+            document = json.loads(
+                path.read_text(encoding="utf-8"),
+                object_pairs_hook=unique_keys,
+                parse_constant=invalid_constant,
+            )
+        except (OSError, ValueError, RecursionError) as error:
+            self.error(path, f"invalid JSON manifest: {error}")
+            return
+        if not isinstance(document, dict):
+            self.error(path, "plugin manifest must be a JSON object")
+            return
+        for key in sorted(document.keys() - PLUGIN_MANIFEST_KEYS):
+            self.error(path, f"plugin manifest key {key!r} is not allowed")
+        if document.get("name") != plugin_id:
+            self.error(path, f"manifest name must be {plugin_id}")
+        if document.get("version") != version:
+            self.error(path, f"manifest version must be {version}")
+        for key in ("skills", "agents"):
+            if key not in document:
+                continue
+            values = document[key]
+            if not isinstance(values, list):
+                values = [values]
+            for value in values:
+                if (
+                    not isinstance(value, str)
+                    or not value.strip()
+                    or "\\" in value
+                    or "\0" in value
+                    or re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", value)
+                    or any(part in {"", ".", ".."} for part in value.split("/"))
+                ):
+                    self.error(path, f"manifest {key} path must be relative and normalized: {value!r}")
+
+    def validate_plugin_agent(self, path: Path) -> None:
+        if path.suffix not in {".md", ".yaml", ".yml"}:
+            self.error(path, "agent definition must be a Markdown or YAML file")
+            return
+        try:
+            if path.suffix == ".md":
+                document, _, _ = parse_frontmatter(path)
+            else:
+                document = parse_yaml(path.read_text(encoding="utf-8"), str(path))
+        except (OSError, ValueError, RecursionError) as error:
+            self.error(path, str(error))
+            return
+        for key in sorted(document.keys() - PLUGIN_AGENT_KEYS, key=repr):
+            self.error(path, f"agent definition key {key!r} is not allowed")
+
+    def validate_embedded_skills(self, namespace: str, version_path: Path) -> None:
+        readme = version_path / "README.md"
+        try:
+            text = readme.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as error:
+            self.error(readme, f"cannot read plugin README: {error}")
+            return
+        listed: set[str] = set()
+        namespaces: dict[tuple[str, str], str] = {}
+        pattern = rf"(?<![\w./@+-]){DEPENDENCY_PATTERN.pattern}(?![\w/@+-]|\.[\w.+-])"
+        for match in re.finditer(pattern, text):
+            coordinate = match[0]
+            if coordinate in listed:
+                self.error(readme, f"duplicate embedded skill coordinate {coordinate}")
+            listed.add(coordinate)
+            skill_namespace, skill_id, version = match.group(1, 2, 3)
+            namespaces[(skill_id, version)] = skill_namespace
+
+        embedded: set[str] = set()
+        for skill in sorted(version_path.glob("skills/*")):
+            if not skill.is_dir():
+                continue
+            skill_file = skill / "SKILL.md"
+            try:
+                frontmatter, _, _ = parse_frontmatter(skill_file)
+            except (ValueError, RecursionError) as error:
+                self.error(skill_file, str(error))
+                continue
+            metadata = frontmatter.get("metadata", {})
+            if not isinstance(metadata, dict):
+                self.error(skill_file, "metadata must be a mapping")
+                continue
+            version = metadata.get("skm-version", "")
+            if not isinstance(version, str):
+                self.error(skill_file, "metadata skm-version must be a string")
+                continue
+            version = version or frontmatter.get("version")
+            if not isinstance(version, str) or not SEMVER_PATTERN.fullmatch(version):
+                self.error(skill_file, "embedded skill must declare an exact semantic version")
+                continue
+
+            skill_namespace = namespaces.get((skill.name, version), namespace)
+            coordinate = f"{skill_namespace}/{skill.name}@{version}"
+            embedded.add(coordinate)
+            release = self.releases.get(coordinate)
+            if release is None:
+                self.error(skill, f"embedded skill release is not published: {coordinate}")
+                continue
+            try:
+                snapshot = self.payload_snapshot(skill, excluded=set())
+                published = self.payload_snapshot(release.path, excluded=set())
+                if snapshot != published or any(
+                    stat.S_IMODE((skill / relative).stat().st_mode)
+                    != stat.S_IMODE((release.path / relative).stat().st_mode)
+                    for relative in snapshot
+                ):
+                    self.error(skill, f"embedded skill must exactly match {coordinate}, including file modes")
+            except OSError as error:
+                self.error(skill, f"cannot compare embedded skill with {coordinate}: {error}")
+
+        for coordinate in sorted(embedded - listed):
+            self.error(readme, f"missing embedded skill coordinate {coordinate}")
+        for coordinate in sorted(listed - embedded):
+            self.error(readme, f"extra embedded skill coordinate {coordinate}")
 
     def payload_snapshot(self, path: Path, excluded: set[str]) -> dict[str, tuple[int, str]]:
         snapshot: dict[str, tuple[int, str]] = {}
