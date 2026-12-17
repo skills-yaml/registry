@@ -1,6 +1,6 @@
 # Spec: Manage Agent Plugins In The Registry
 
-Status: Backlog
+Status: Development
 
 Purpose: Let the registry host, validate, version and catalog multi-agent
 plugin packages next to skills, so that agents can install them natively and
@@ -9,8 +9,8 @@ SKM can install them reproducibly.
 Status rationale: Accepted proposal written on 2026-12-15 at the user's
 request ("add also to the registry the management of plugins"). This request
 also settles the hosting question in both companion specs: the registry hosts
-the plugins. Implementation has not started. The open questions below must be
-resolved before this spec moves to `development`.
+the plugins. S2-T0 resolved Q1–Q4 through isolated native probes and the
+specified defaults. Implementation is pending.
 
 ## Companion Specifications
 
@@ -34,23 +34,17 @@ All three must agree on:
 ## 1. Problem Statement
 
 The registry publishes skills only. A plugin package bundles skills, agent
-definitions and per-vendor manifests. Six coding agents can install plugins
-natively, but each one needs the plugin committed to a git repository and,
-for most of them, listed in that agent's marketplace file. The list below was
-observed during the Workspace plugin research on 2026-12-14:
+definitions and per-vendor manifests. The registry will publish those
+packages through Git. The table shows the install sources tested in §10.
 
-| Agent | Plugin manifest | Marketplace file it reads |
+| Agent | Plugin manifest | Registry install source |
 | --- | --- | --- |
-| Claude Code | `.claude-plugin/plugin.json` | `.claude-plugin/marketplace.json` |
-| Copilot CLI | root `plugin.json`, `.github/plugin/` or `.claude-plugin/` | `.claude-plugin/marketplace.json` |
-| Codex | `.codex-plugin/plugin.json` | `.agents/plugins/marketplace.json` |
-| Gemini CLI | `gemini-extension.json` | None. It installs from a git URL (optionally with `--ref`) or from a local path |
-| Antigravity | `plugin.json` | Not yet confirmed |
-| Cursor | `.cursor-plugin/plugin.json` or root `plugin.json` | Not yet confirmed |
-
-Whether these marketplaces resolve relative subdirectory sources, and whether
-they can be registered at a fixed commit, is untested. See open questions 2
-and 3.
+| Claude Code | `.claude-plugin/plugin.json` | `.claude-plugin/marketplace.json` with a relative source |
+| Copilot CLI | root `plugin.json`, `.github/plugin/` or `.claude-plugin/` | `.claude-plugin/marketplace.json` with a relative source |
+| Codex | `.codex-plugin/plugin.json` | `.agents/plugins/marketplace.json` with a relative source |
+| Gemini CLI | `gemini-extension.json` | Local checkout of the exact version directory, without `--ref` |
+| Antigravity | `plugin.json` | Relative catalog sources rejected |
+| Cursor | `.cursor-plugin/plugin.json` or root `plugin.json` | Catalog probing blocked by authentication |
 
 The registry currently has no place for plugin packages. It also has no
 plugin validation, no plugin immutability and no marketplace files. A
@@ -175,22 +169,26 @@ Anything not allowed below fails validation:
 - An administrator sets up a repository ruleset before the first release. It
   lets the workflow create `plugin/**` tags and blocks updating or deleting
   them for everyone, including the workflow.
-- A tag and its commit SHA form the pin for one exact version. Older versions
-  stay installable by tag, even after the marketplace entry has moved on.
-- Reproducible installs must pin a tag and SHA, and SKM refuses agents that
-  cannot pin. A person who registers `skills-yaml/registry` by hand without a
-  ref follows production `main`. They get only released versions, but no
-  pin. The README labels this as unpinned.
+- A tag and its commit SHA form the pin for one exact version. A verified
+  pinned install can use the tag of an older version after the marketplace
+  entry has moved on. Keep the slash-separated tag format (Q4).
+- SKM requires both the tag and its commit SHA for reproducible installs and
+  refuses unsupported or unverified pinned marketplace installs (Q3).
+  Until pinned installation is verified, the README documents only
+  explicitly unpinned manual registration of the confirmed catalogs from
+  production `main`. Gemini uses a local checkout of the exact version
+  directory (Q1).
 
 ### Marketplace files
 
 `scripts/generate_manifests.py` (`task manifest`) writes the root vendor
 marketplace files:
 
-- `.claude-plugin/marketplace.json`, for Claude Code and Copilot;
-- `.agents/plugins/marketplace.json`, for Codex;
-- Cursor and Antigravity catalogs, once open question 2 confirms their
-  formats.
+- `.claude-plugin/marketplace.json` for Claude Code and Copilot.
+- `.agents/plugins/marketplace.json` for Codex.
+
+Both use relative sources (Q2). Omit Cursor and Antigravity catalogs.
+Gemini uses the package directory directly.
 
 Each entry points at the newest exact version directory that has not been
 withdrawn, never at `latest`. Plugin marketplaces are generated for every
@@ -292,7 +290,7 @@ through the ledger.
 | A5 | `task manifest` writes marketplace entries that point at exact version directories, and a stale committed marketplace file fails `task registry:check`. | `scripts/test_generate_manifests.py` and validator tests |
 | A6 | Namespace manifests list plugins with values checked against `latest` (and against `toolkit_version` for `workspace`). A namespace with only plugins validates. SKM 0.7.0 and the current SKM read a fixture manifest that contains `plugins` without error. | Manifest tests plus `skm` reads |
 | A7 | A release to `main` that adds a plugin version creates its tag on the commit that added the version. A rerun is a no-op. A backfill dispatch tags the adding commit. Moving or deleting the tag is refused, including for the workflow. | Workflow runs plus a ruleset check |
-| A8 | After the first toolkit plugin release, a clean install from this registry for each agent that open questions 2 and 3 confirm loads a plugin skill. The install is pinned by tag or SHA. | Native install record linked from the Workspace evidence record |
+| A8 | After the first toolkit plugin release, a clean install from this registry for each agent with a confirmed catalog (Q2) and verified pinned registration (Q3) loads a plugin skill. The install is pinned by tag or SHA. | Native install record linked from the Workspace evidence record |
 | A9 | Existing skill packages, aliases and manifests are unchanged apart from the new `plugins` entries. | `task check` plus the release pull request diff |
 
 ## 6. Implementation Plan
@@ -318,9 +316,9 @@ through the ledger.
 
 ## 8. Integration And Release
 
-The spec moves to `development` once its open questions are resolved. It
-moves to `done` only after it is merged to `develop` and then released through
-`main`, with both events recorded with commit SHAs and CI runs.
+The spec moves to `done` only after it is merged to `develop` and then
+released through `main`, with both events recorded with commit SHAs and CI
+runs.
 
 Rollout order:
 
@@ -333,21 +331,138 @@ Rollout order:
 
 | Risk | Mitigation |
 | --- | --- |
-| A vendor marketplace cannot resolve subdirectory sources, or cannot be registered at a fixed ref | Open questions 2 and 3. README support claims are limited to the agents confirmed in A8. |
+| A vendor marketplace cannot resolve subdirectory sources, or pinned registration is unsupported or unverified | Generate only the catalogs confirmed in Q2. SKM refuses unverified or unsupported pins (Q3). README pinned support claims are limited to the agents confirmed in A8. |
 | A plugin smuggles executable behavior | A closed allow-list (A2). Scripts enter only through published skills (A3). Relaxing the policy needs its own security-reviewed spec. |
 | Marketplace files drift from package folders | Freshness check in `task registry:check` (A5) |
 | A release tag is moved or deleted | Tag-protection ruleset (A7). Consumers also lock the commit SHA. |
 | The repository grows from full plugin copies per version | Package limits per version. Deduplicating embedded skills is deferred until size becomes a problem. |
 | Consumers who track `main` receive updates without asking | README pinning guidance. SKM pins a tag and SHA by default. |
 
-## 10. Open Questions
+## 10. Resolved Questions
 
-| # | Question | Default if not answered | Blocks |
-| --- | --- | --- | --- |
-| 1 | Can Gemini CLI install an extension from a repository subdirectory? | No. Install from a local checkout of the exact version directory, without `--ref`. | Gemini install docs |
-| 2 | Do the Claude Code, Codex, Copilot, Cursor and Antigravity marketplaces accept relative subdirectory sources, and which catalog files do Cursor and Antigravity need? | Generate only the formats that native tests confirm | Marketplace generation for each agent; A8 |
-| 3 | Which CLIs can register a marketplace at a tag or commit SHA? | An agent that cannot is unsupported for pinned installs; SKM refuses it and the README documents only an explicitly unpinned manual install | A8; SKM pinning |
-| 4 | Is the `plugin/<ns>/<id>/v<ver>` tag form acceptable for every CLI that takes a ref? | Yes, unless a native test rejects slashes in refs | A7, A8 |
+The probes ran with disposable homes and configuration under `/tmp`, using
+no user credentials. Here `$repo` is the fixture root,
+`$pkg` is `$repo/plugins/workspace/probe/v1.0.0`, and the fixture skill
+contains `REGISTRY_PROBE_100`. The fixture and CLI state were removed.
+
+| Version command | Output version |
+| --- | --- |
+| `gemini --version` | 0.74.0 |
+| `claude --version` | 2.1.351 (Claude Code) |
+| `copilot --version` | GitHub Copilot CLI 1.0.128 |
+| `codex --version` | codex-cli 0.178.0 |
+| `cursor-agent --version` | 2026.12.15-99da7c2 |
+| `agy --version` | 1.5.32 |
+
+### Q1 — Gemini repository subdirectories
+
+`gemini extensions install --help` advertises a Git URL or local path and
+`--ref` for Git. It shows no repository subdirectory selector.
+`gemini extensions install "$pkg" --consent` first exited 1 at the folder
+trust prompt. Repeating it with `y` on standard input succeeded.
+`gemini extensions list` showed local extension `probe` at 1.0.0 and its
+skill. The installed skill contained the marker. Use the local checkout of
+the exact version directory without `--ref`.
+
+### Q2 — Relative marketplace sources
+
+Claude Code and Copilot used `"source": "./plugins/workspace/probe/v1.0.0"`
+in `.claude-plugin/marketplace.json`. Codex used
+`"source": {"source": "local", "path": "./plugins/workspace/probe/v1.0.0"}`
+in `.agents/plugins/marketplace.json`.
+
+- `claude plugin validate --help` advertised manifest validation.
+  `claude plugin validate "$repo/.claude-plugin/marketplace.json"` and
+  `claude plugin validate --json "$repo/.claude-plugin/marketplace.json"`
+  exited 1 with “couldn't start the check.” The JSON report attributed this
+  to the validator. `claude plugin marketplace add "$repo"` and
+  `claude plugin install probe@probe-market` succeeded and the installed skill
+  contained the marker.
+- `copilot plugin install --help` advertised marketplace installs and the
+  separate direct `owner/repo:path` form. `copilot plugin marketplace add "$repo"`
+  and `copilot plugin install probe@probe-market` succeeded. Copilot reported
+  one installed skill, loaded directly from `$pkg`.
+- `codex plugin add --help` advertised installation by marketplace selector.
+  `codex plugin marketplace add "$repo"` and `codex plugin add probe@probe-market`
+  initially failed because the temporary Codex config directory was missing.
+  With the directory created, both succeeded and the installed skill contained
+  the marker.
+- `cursor-agent plugin --help` listed marketplace commands and
+  `cursor-agent plugin marketplace add --help` advertised a Git URL.
+  `cursor-agent plugin marketplace add "$repo"` with the candidate
+  `.cursor-plugin/marketplace.json` exited 1 with “Authentication required”
+  before catalog verification.
+- `agy plugin validate --help` documented validation of a catalog at an
+  explicit path. `agy plugin validate "$repo/.claude-plugin/marketplace.json" --strict --json`
+  rejected the string source. The same command with
+  `"$repo/.agents/plugins/marketplace.json"` rejected the object source
+  because it had no URL. `agy plugin validate "$repo/marketplace.json" --strict --json`
+  rejected both the relative and `file://` values of `source.url` as “not
+  https.” Each validation exited 1 with an empty plugin list. No required
+  catalog location was established.
+
+Generate the two catalog files confirmed above. Omit Cursor and Antigravity
+catalogs.
+
+### Q3 — Pinned marketplace registration
+
+`codex plugin marketplace add --help` advertises `--ref` and
+`cursor-agent plugin marketplace add --help` advertises `--git-ref` for a
+branch, tag or commit. Neither `claude plugin marketplace add --help` nor
+`copilot plugin marketplace add --help` advertises ref syntax.
+`agy plugin --help` lists installation, import, validation and link
+generation, with no marketplace registration or pin syntax.
+`agy plugin install --help`, `agy plugin link --help` and
+`agy plugin import --help` treated `--help` as an argument and returned no
+additional syntax.
+
+The ref probes used an offline Git clone without committing the fixture.
+`git clone --shared --no-checkout "$worktree" "$tmp/git-source"` cloned the
+existing registry, and `git -C "$tmp/git-source" tag "$tag" HEAD` created
+`$tag` (`plugin/workspace/probe/v1.0.0`). The output of
+`git -C "$tmp/git-source" rev-parse HEAD` set `$sha` to
+`cdd1747cc2c8fca71c5d692b7c47d881f0be3770`. That commit has no marketplace
+catalog or Gemini extension at its root.
+
+```bash
+git_url="file://$tmp/git-source"
+codex plugin marketplace add "$git_url" --ref "$tag"
+codex plugin marketplace add "$git_url" --ref "$sha"
+cursor-agent plugin marketplace add "$git_url" --git-ref "$tag"
+cursor-agent plugin marketplace add "$git_url" --git-ref "$sha"
+gemini extensions install "$git_url" --ref "$tag" --consent
+```
+
+Codex rejected the source format for both refs. Cursor required
+authentication for both. Gemini classified the source as local and reported
+that `--ref` does not apply.
+
+```bash
+git_url=https://registry-probe.invalid/marketplace.git
+git ls-remote "$git_url" "$tag"
+codex plugin marketplace add "$git_url" --ref "$tag"
+codex plugin marketplace add "$git_url" --ref "$sha"
+gemini extensions install "$git_url" --ref "$tag" --consent
+```
+
+An isolated Git `insteadOf` rule mapped this HTTPS URL to the local clone.
+`git ls-remote` returned the expected tag and SHA. Codex reached catalog
+validation for both refs, then failed because the checkout lacked a
+supported manifest. Gemini reported a missing root `gemini-extension.json`.
+Gemini's `--ref` is an extension source option.
+
+No pinned marketplace install completed. SKM refuses pinned marketplace
+installs until verified. The README documents only explicitly unpinned
+manual registration for the confirmed catalogs. No agent qualifies for A8
+yet, and native verification remains due after the first toolkit release.
+
+### Q4 — Slash-separated release tags
+
+Keep `plugin/<namespace>/<plugin-id>/v<semver>`. The slash-separated fixture
+tag resolved through Git. Codex and Gemini proceeded to manifest checks with
+the offline Git transport. Cursor stopped at authentication. No CLI
+specifically rejected slashes, so the tag format stands under the specified
+default.
 
 ## Memory Impact
 
