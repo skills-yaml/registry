@@ -28,6 +28,7 @@ release through `main`; record the integration and release events in the spec.
 
 ## Active Specs
 
+- [Build and Manage Skills Guide](development/skill-building-and-management-guide.md)
 
 
 - [Open A Docs Review For Each Upstream Release](development/notify-docs-on-upstream-release.md)
