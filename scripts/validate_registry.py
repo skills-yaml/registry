@@ -182,6 +182,7 @@ class RegistryValidator:
         self.releases: dict[str, ReleasedSkill] = {}
         self.current: dict[tuple[str, str], ReleasedSkill] = {}
         self.packages: set[tuple[str, str]] = set()
+        self.plugin_roots: set[str] = set()
         self.withdrawn: dict[str, dict[str, Any]] = {}
 
     def error(self, path: Path | str, message: str) -> None:
@@ -225,10 +226,11 @@ class RegistryValidator:
         return sorted(set(self.errors))
 
     @staticmethod
-    def split_coordinate(coordinate: str) -> tuple[str, str, str]:
-        namespace, rest = coordinate.split("/", 1)
-        skill_id, version = rest.split("@", 1)
-        return namespace, skill_id, version
+    def split_coordinate(coordinate: str) -> tuple[str, str, str, str]:
+        tree = "plugins" if coordinate.startswith("plugin:") else "skills"
+        namespace, rest = coordinate.removeprefix("plugin:").split("/", 1)
+        package_id, version = rest.split("@", 1)
+        return tree, namespace, package_id, version
 
     def load_withdrawals(self) -> None:
         """Read the ledger of published releases that have been withdrawn.
@@ -260,7 +262,9 @@ class RegistryValidator:
                 self.error(path, "each withdrawal must be a mapping")
                 continue
             coordinate = entry.get("coordinate")
-            if not isinstance(coordinate, str) or not DEPENDENCY_PATTERN.fullmatch(coordinate):
+            if not isinstance(coordinate, str) or not DEPENDENCY_PATTERN.fullmatch(
+                coordinate.removeprefix("plugin:")
+            ):
                 self.error(path, f"invalid withdrawn coordinate {coordinate!r}")
                 continue
             if coordinate in self.withdrawn:
@@ -273,8 +277,8 @@ class RegistryValidator:
             if not isinstance(withdrawn_on, str) or not DATE_PATTERN.fullmatch(withdrawn_on):
                 self.error(path, f"{coordinate} must record an ISO 8601 withdrawal date")
             self.withdrawn[coordinate] = entry
-            namespace, skill_id, version = self.split_coordinate(coordinate)
-            version_path = self.root / "skills" / namespace / skill_id / f"v{version}"
+            tree, namespace, package_id, version = self.split_coordinate(coordinate)
+            version_path = self.root / tree / namespace / package_id / f"v{version}"
             if version_path.exists():
                 self.error(
                     version_path,
@@ -393,6 +397,7 @@ class RegistryValidator:
         if latest_version is not None and latest_version != max(versions, key=semver_key):
             self.error(package_path / "latest", "must target the highest published semantic version")
         for version_path in versions.values():
+            self.plugin_roots.add(version_path.relative_to(self.root).as_posix())
             self.validate_plugin_version(namespace, package_path.name, version_path)
 
     def validate_plugin_version(self, namespace: str, plugin_id: str, version_path: Path) -> None:
@@ -548,6 +553,9 @@ class RegistryValidator:
             skill_namespace = namespaces.get((skill.name, version), namespace)
             coordinate = f"{skill_namespace}/{skill.name}@{version}"
             embedded.add(coordinate)
+            if coordinate in self.withdrawn:
+                self.error(skill, f"plugin embeds withdrawn skill {coordinate}")
+                continue
             release = self.releases.get(coordinate)
             if release is None:
                 self.error(skill, f"embedded skill release is not published: {coordinate}")
@@ -871,7 +879,7 @@ class RegistryValidator:
                 capture_output=True,
             )
             output = subprocess.run(
-                ["git", "ls-tree", "-r", "-z", "--full-tree", base_ref, "--", "skills"],
+                ["git", "ls-tree", "-r", "-z", "--full-tree", base_ref, "--", "skills", "plugins"],
                 cwd=self.root,
                 check=True,
                 capture_output=True,
@@ -897,13 +905,30 @@ class RegistryValidator:
                 continue
             path = raw_path.decode()
             parts = path.split("/")
-            if len(parts) < 5 or parts[0] != "skills" or not VERSION_DIR_PATTERN.fullmatch(parts[3]):
+            if (
+                len(parts) < 5
+                or parts[0] not in {"skills", "plugins"}
+                or not VERSION_DIR_PATTERN.fullmatch(parts[3])
+            ):
                 continue
             exact_root = "/".join(parts[:4])
             exact_roots.add(exact_root)
             base_entries[path] = (mode, object_id)
+
+        new_versions: dict[str, list[str]] = {}
+        for root in sorted(self.plugin_roots - exact_roots):
+            plugin, version = root.rsplit("/", 1)
+            new_versions.setdefault(plugin, []).append(version)
+        for plugin, versions in new_versions.items():
+            if len(versions) > 1:
+                self.error(
+                    plugin,
+                    f"at most one new exact version is allowed relative to {base_ref}; "
+                    "added: " + ", ".join(versions),
+                )
+
         withdrawn_roots = {
-            "skills/{}/{}/v{}".format(*self.split_coordinate(coordinate))
+            "{}/{}/{}/v{}".format(*self.split_coordinate(coordinate))
             for coordinate in self.withdrawn
         }
         base_entries = {
@@ -942,7 +967,7 @@ class RegistryValidator:
                 if base_entries[path] != current_entries[path]
             )
             self.error(
-                "skills",
+                "registry",
                 "published exact versions are immutable relative to "
                 f"{base_ref}; changed entries: " + ", ".join(changed[:10]),
             )
