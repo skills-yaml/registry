@@ -4,6 +4,10 @@
 # them byte-identical to `origin/main`. A release that must not stay published is
 # removed from the tree and recorded here, with why and when.
 #
+# Use plugin:<namespace>/<id>@<version> for plugin coordinates. Withdrawing a
+# skill version requires withdrawing every plugin version that embeds it in
+# the same change.
+#
 # A withdrawal does not erase anything from Git history. Treat anything a
 # withdrawn release disclosed as already public and respond accordingly.
 schema_version: 1

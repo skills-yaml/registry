@@ -89,6 +89,41 @@ have to copy version numbers into it yourself. Run it again whenever you publish
 a new version of a package in that namespace; `task check` fails if the manifest
 is out of date.
 
+## Plugins
+
+Plugins package skills and agent definitions for native agent installation.
+See [Plugin Structure](./PLUGIN_STRUCTURE.md) for the package contract and
+[Versioning](./VERSIONING.md#plugin-versioning) for releases and pins.
+
+For an available release, set `$repo` to the path to a local checkout of the
+registry's production `main` and `$id` to the published plugin ID. The
+generated `skills-yaml` marketplaces use `.claude-plugin/marketplace.json`
+for Claude Code and Copilot CLI and `.agents/plugins/marketplace.json` for
+Codex. Both catalogs point to exact version directories. The manual
+marketplace registration below is **unpinned**. Pinned marketplace
+installation remains unverified.
+
+Gemini CLI installs directly from the local exact version directory without
+`--ref`. Set `$namespace` to the published plugin namespace and `$version`
+to the semantic version without the `v` prefix.
+
+```sh
+# Claude Code
+claude plugin marketplace add "$repo"
+claude plugin install "$id@skills-yaml"
+
+# Copilot CLI
+copilot plugin marketplace add "$repo"
+copilot plugin install "$id@skills-yaml"
+
+# Codex
+codex plugin marketplace add "$repo"
+codex plugin add "$id@skills-yaml"
+
+# Gemini CLI
+gemini extensions install "$repo/plugins/$namespace/$id/v$version" --consent
+```
+
 ## Adding New Skills
 
 For an end-to-end authoring, testing, and release workflow, see
