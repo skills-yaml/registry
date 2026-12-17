@@ -232,6 +232,28 @@ class RegistryValidatorTests(unittest.TestCase):
         self.write_manifest()
         self.assertEqual(self.errors(), [])
 
+    def test_accepts_64_character_names(self) -> None:
+        self.create_generic_package("a" * 64, "b" * 64)
+        self.assertEqual(self.errors(), [])
+
+    def test_rejects_65_character_skill_name(self) -> None:
+        skill_id = "b" * 65
+        self.create_generic_package("shared", skill_id)
+        self.assertIn(
+            f"skills/shared/{skill_id}: "
+            "skill directory must use kebab-case and be at most 64 characters",
+            self.errors(),
+        )
+
+    def test_rejects_65_character_namespace(self) -> None:
+        namespace = "a" * 65
+        self.create_generic_package(namespace, "helper")
+        self.assertIn(
+            f"skills/{namespace}: "
+            "namespace must use kebab-case and be at most 64 characters",
+            self.errors(),
+        )
+
     def test_rejects_root_current_drift(self) -> None:
         package = self.create_package("wk-spec")
         self.write_manifest()
