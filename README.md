@@ -91,6 +91,9 @@ is out of date.
 
 ## Adding New Skills
 
+For an end-to-end authoring, testing, and release workflow, see
+[Build and Manage Agent Skills](./docs/guides/build-and-manage-skills.md).
+
 See [SKILL_STRUCTURE.md](./SKILL_STRUCTURE.md) for complete requirements.
 See [VERSIONING.md](./VERSIONING.md) for versioning rules.
 
