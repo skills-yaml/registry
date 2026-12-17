@@ -193,8 +193,8 @@ class RegistryValidator:
                 self.error(namespace_path, "namespace must be a real directory")
                 continue
             namespace = namespace_path.name
-            if not NAME_PATTERN.fullmatch(namespace):
-                self.error(namespace_path, "namespace must use kebab-case")
+            if len(namespace) > 64 or not NAME_PATTERN.fullmatch(namespace):
+                self.error(namespace_path, "namespace must use kebab-case and be at most 64 characters")
                 continue
             for package_path in sorted(namespace_path.iterdir()):
                 if package_path.name == "manifest.yaml":
@@ -271,8 +271,8 @@ class RegistryValidator:
     def validate_package(self, namespace: str, package_path: Path) -> None:
         skill_id = package_path.name
         self.packages.add((namespace, skill_id))
-        if not NAME_PATTERN.fullmatch(skill_id):
-            self.error(package_path, "skill directory must use kebab-case")
+        if len(skill_id) > 64 or not NAME_PATTERN.fullmatch(skill_id):
+            self.error(package_path, "skill directory must use kebab-case and be at most 64 characters")
             return
 
         aliases: dict[str, str] = {}
@@ -401,6 +401,8 @@ class RegistryValidator:
         except ValueError as error:
             self.error(skill_path, str(error))
             return None
+        # See SKILL_STRUCTURE.md, "Agent Portability", for the agents that
+        # require these frontmatter rules and limits. Review before relaxing them.
         if frontmatter.get("name") != skill_id:
             self.error(skill_path, f"frontmatter name must be {skill_id}")
         description = frontmatter.get("description")
