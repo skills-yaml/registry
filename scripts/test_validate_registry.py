@@ -751,15 +751,18 @@ class RegistryValidatorTests(unittest.TestCase):
             (package / alias).unlink()
             (package / alias).symlink_to(f"v{new}")
 
-    def write_withdrawal(self, coordinate: str, **overrides: object) -> None:
-        entry: dict[str, object] = {
-            "coordinate": coordinate,
-            "withdrawn": "2026-09-19",
-            "reason": "Disclosed private infrastructure.",
-        }
-        entry.update(overrides)
+    def write_withdrawal(self, *coordinates: str, **overrides: object) -> None:
+        entries = [
+            {
+                "coordinate": coordinate,
+                "withdrawn": "2026-09-19",
+                "reason": "Disclosed private infrastructure.",
+                **overrides,
+            }
+            for coordinate in coordinates
+        ]
         (self.root / "WITHDRAWN.yaml").write_text(
-            yaml.safe_dump({"schema_version": 1, "withdrawn": [entry]}, sort_keys=False),
+            yaml.safe_dump({"schema_version": 1, "withdrawn": entries}, sort_keys=False),
             encoding="utf-8",
         )
 
@@ -826,6 +829,88 @@ class RegistryValidatorTests(unittest.TestCase):
         self.supersede_generic_package(package, "1.0.0", "1.1.0")
         self.write_withdrawal("system/host-tools@1.0.0", reason="  ")
         self.assertTrue(any("non-empty reason" in item for item in self.errors("HEAD")))
+
+    def test_rejects_mutation_of_published_plugin_version(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        plugin = self.create_plugin(skill)
+        self.commit_baseline()
+        with (plugin / "README.md").open("a", encoding="utf-8") as readme:
+            readme.write("\nAdditional documentation.\n")
+        self.assertEqual(self.errors("HEAD"), [
+            "registry: published exact versions are immutable relative to HEAD; "
+            "changed entries: plugins/examples/fixture-plugin/v1.0.0/README.md",
+        ])
+
+    def test_requires_plugin_withdrawal_to_remove_published_version(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        plugin = self.create_plugin(skill)
+        self.commit_baseline()
+        shutil.rmtree(plugin.parent)
+        expected = (
+            "published exact versions are immutable relative to HEAD; "
+            "changed entries: plugins/examples/fixture-plugin/v1.0.0/"
+        )
+        self.assertIn(expected, "\n".join(self.errors("HEAD")))
+        self.write_withdrawal("examples/fixture-plugin@1.0.0")
+        self.assertIn(expected, "\n".join(self.errors("HEAD")))
+        self.write_withdrawal("plugin:examples/fixture-plugin@1.0.0")
+        self.assertEqual(self.errors("HEAD"), [])
+
+    def test_rejects_withdrawal_of_plugin_version_still_published(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        self.create_plugin(skill)
+        self.commit_baseline()
+        self.write_withdrawal("plugin:examples/fixture-plugin@1.0.0")
+        self.assertIn(
+            "plugins/examples/fixture-plugin/v1.0.0: withdrawn release "
+            "plugin:examples/fixture-plugin@1.0.0 must be removed from the tree",
+            self.errors("HEAD"),
+        )
+
+    def test_rejects_malformed_plugin_withdrawal_coordinates(self) -> None:
+        coordinates = (
+            "plugin:../fixture-plugin@1.0.0",
+            "plugin:examples/fixture-plugin@latest",
+            "plugin:plugin:examples/fixture-plugin@1.0.0",
+        )
+        self.write_withdrawal(*coordinates)
+        self.assertCountEqual(self.errors(), [
+            f"WITHDRAWN.yaml: invalid withdrawn coordinate {coordinate!r}"
+            for coordinate in coordinates
+        ])
+
+    def test_requires_withdrawal_of_plugin_embedding_withdrawn_skill(self) -> None:
+        skill = self.create_generic_package("examples", "runner")
+        plugin = self.create_plugin(skill / "v1.0.0")
+        other_skill = self.create_generic_package("examples", "other-runner")
+        self.create_plugin(other_skill / "v1.0.0", version="1.1.0")
+        self.commit_baseline()
+        self.supersede_generic_package(skill, "1.0.0", "1.1.0")
+        self.write_withdrawal("examples/runner@1.0.0")
+        self.assertEqual(self.errors("HEAD"), [
+            "plugins/examples/fixture-plugin/v1.0.0/skills/runner: "
+            "plugin embeds withdrawn skill examples/runner@1.0.0",
+        ])
+        shutil.rmtree(plugin)
+        self.write_withdrawal("examples/runner@1.0.0", "plugin:examples/fixture-plugin@1.0.0")
+        self.assertEqual(self.errors("HEAD"), [])
+
+    def test_limits_new_versions_per_plugin_relative_to_base(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        self.create_plugin(skill)
+        self.commit_baseline()
+        self.create_plugin(skill, version="1.1.0")
+        self.create_plugin(skill, plugin_id="new-plugin")
+        self.assertEqual(self.errors("HEAD"), [])
+        self.create_plugin(skill, version="1.2.0")
+        self.create_plugin(skill, plugin_id="new-plugin", version="1.1.0")
+        self.assertEqual(self.errors("HEAD"), [
+            "plugins/examples/fixture-plugin: at most one new exact version is allowed relative to HEAD; "
+            "added: v1.1.0, v1.2.0",
+            "plugins/examples/new-plugin: at most one new exact version is allowed relative to HEAD; "
+            "added: v1.0.0, v1.1.0",
+        ])
+        self.assertEqual(self.errors(), [])
 
 
 if __name__ == "__main__":
