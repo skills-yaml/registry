@@ -23,7 +23,7 @@ release through `main`; record the integration and release events in the spec.
 
 ## Backlog
 
-None.
+- [Bundle-Attached Plugin Releases in the Registry](backlog/bundle-attached-plugin-releases.md)
 
 ## Active Specs
 
