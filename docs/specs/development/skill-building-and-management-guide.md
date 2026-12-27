@@ -49,7 +49,7 @@ published skill payloads.
       Review examples and run `task check` and `task test`.
 - [x] `README.md` links to the guide, and all new relative links resolve.
       Inspect links and run a local link check.
-- [ ] Integration into `develop` and release through `main` are recorded here.
+- [x] Integration into `develop` and release through `main` are recorded here.
       Keep this spec in `development` until the release is confirmed.
 
 ## Risks and boundaries
@@ -79,5 +79,10 @@ stage passed all 41 tests. A separate `task test` run was skipped because
 
 ## Integration and release
 
-Pending. This spec stays in `development` until the documentation is integrated
-into `develop` and released through `main`.
+- Integrated into `develop` through #98, merged 2026-12-17T17:32:55Z as
+  `5cde6c9320a0f2587792e25682d63f50cb081e7c`. Registry CI passed on the pull
+  request (run 50071884533) and on `develop` (run 50115080242).
+- Released through `main` in #99, merged 2026-12-27T21:29:26Z as
+  `020e0e7a557ca9e9af19cf8a637945e27f9d2eee`. Registry CI passed on the pull
+  request (run 52174150272) and on `main` (run 52174277513).
+- The move to `done` is pending as a separate change.
