@@ -917,6 +917,38 @@ class RegistryValidator:
             if mismatched:
                 self.error(path, f"{manifest_field} disagrees with packages: " + ", ".join(mismatched))
 
+    def validate_withdrawal_history(self, base_ref: str) -> None:
+        """Keep withdrawals permanent, so a withdrawn version is never published again."""
+        try:
+            listed = subprocess.run(
+                ["git", "ls-tree", "-z", "--full-tree", base_ref, "--", WITHDRAWN_FILE],
+                cwd=self.root,
+                check=True,
+                capture_output=True,
+            ).stdout
+            if not listed:
+                return
+            content = subprocess.run(
+                ["git", "show", f"{base_ref}:{WITHDRAWN_FILE}"],
+                cwd=self.root,
+                check=True,
+                capture_output=True,
+            ).stdout
+            entries = parse_yaml(content.decode("utf-8"), WITHDRAWN_FILE).get("withdrawn", [])
+            if not isinstance(entries, list) or not all(
+                isinstance(entry, dict) and isinstance(entry.get("coordinate"), str) for entry in entries
+            ):
+                raise ValueError("withdrawn must be a list of entries with coordinates")
+        except (OSError, subprocess.CalledProcessError, ValueError) as error:
+            self.error(WITHDRAWN_FILE, f"cannot read withdrawal ledger at {base_ref}: {error}")
+            return
+        missing = sorted({entry["coordinate"] for entry in entries} - self.withdrawn.keys())
+        if missing:
+            self.error(
+                WITHDRAWN_FILE,
+                f"withdrawals are permanent relative to {base_ref}; missing: " + ", ".join(missing),
+            )
+
     def validate_immutability(self, base_ref: str) -> None:
         try:
             subprocess.run(
@@ -941,6 +973,7 @@ class RegistryValidator:
         except (OSError, subprocess.CalledProcessError) as error:
             self.error("git", f"cannot inspect immutability base {base_ref}: {error}")
             return
+        self.validate_withdrawal_history(base_ref)
         base_entries: dict[str, tuple[str, str]] = {}
         exact_roots: set[str] = set()
         for record in output.split(b"\0"):

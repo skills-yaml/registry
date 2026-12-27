@@ -970,6 +970,53 @@ class RegistryValidatorTests(unittest.TestCase):
         self.commit_baseline()
         self.assertEqual(self.errors("HEAD"), [])
 
+    def test_rejects_removal_of_published_withdrawal(self) -> None:
+        self.create_generic_package("system", "host-tools", "1.1.0")
+        skill, plugin = "system/host-tools@1.0.0", "plugin:system/host-plugin@1.0.0"
+        self.write_withdrawal(skill, plugin)
+        self.commit_baseline()
+        self.assertEqual(self.errors("HEAD"), [])
+        for removed, kept in ((skill, plugin), (plugin, skill)):
+            with self.subTest(removed=removed):
+                self.write_withdrawal(kept)
+                self.assertEqual(self.errors("HEAD"), [
+                    f"WITHDRAWN.yaml: withdrawals are permanent relative to HEAD; missing: {removed}",
+                ])
+        (self.root / "WITHDRAWN.yaml").unlink()
+        self.assertEqual(self.errors("HEAD"), [
+            f"WITHDRAWN.yaml: withdrawals are permanent relative to HEAD; missing: {plugin}, {skill}",
+        ])
+
+    def test_accepts_new_withdrawal_next_to_published_ones(self) -> None:
+        package = self.create_generic_package("system", "host-tools", "1.1.0")
+        self.write_withdrawal("system/host-tools@1.0.0")
+        self.commit_baseline()
+        self.supersede_generic_package(package, "1.1.0", "1.2.0")
+        self.write_withdrawal("system/host-tools@1.1.0", "system/host-tools@1.0.0")
+        self.assertEqual(self.errors("HEAD"), [])
+
+    def test_reports_unreadable_base_withdrawal_ledger(self) -> None:
+        self.create_generic_package("system", "host-tools")
+        ledger = self.root / "WITHDRAWN.yaml"
+        for index, content in enumerate((
+            b"withdrawn: [", b"\xff", b"- entry\n", b"withdrawn: none\n",
+            b"withdrawn: [entry]\n", b"withdrawn: [{coordinate: 1}]\n",
+        )):
+            with self.subTest(content=content):
+                ledger.write_bytes(content)
+                if index == 0:
+                    self.commit_baseline()
+                else:
+                    subprocess.run(["git", "add", "."], cwd=self.root, check=True)
+                    subprocess.run(
+                        ["git", "-c", "user.name=Registry Test", "-c", "user.email=registry@example.invalid",
+                         "commit", "-qm", "ledger"], cwd=self.root, check=True,
+                    )
+                ledger.unlink()
+                errors = self.errors("HEAD")
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn("WITHDRAWN.yaml: cannot read withdrawal ledger at HEAD: ", errors[0])
+
     def test_rejects_withdrawal_of_release_still_published(self) -> None:
         self.create_generic_package("system", "host-tools")
         self.commit_baseline()
