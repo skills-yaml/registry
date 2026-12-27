@@ -159,6 +159,21 @@ class GenerateManifestsTests(unittest.TestCase):
             {"name": name, "source": {"source": "local", "path": path}} for name, path in sources
         ])
 
+    def test_rejects_a_plugin_id_shared_by_two_namespaces(self) -> None:
+        self.package("tools", "beta")
+        self.manifest("tools").touch()
+        self.plugin("tools", "alpha")
+        self.plugin("workspace", "alpha", "2.0.0")
+        for args in ((), ("--check",)):
+            with self.subTest(args=args):
+                code, output = self.run_generator(*args)
+                self.assertEqual(code, 2)
+                self.assertIn("plugin:tools/alpha@1.0.0", output)
+                self.assertIn("plugin:workspace/alpha@2.0.0", output)
+        self.assertEqual(self.manifest("tools").read_text(encoding="utf-8"), "")
+        for path in generate_manifests.MARKETPLACE_PATHS:
+            self.assertFalse((self.root / path).exists())
+
     def test_marketplace_check_is_idempotent(self) -> None:
         self.plugin("tools", "alpha")
         code, output = self.run_generator("--check")

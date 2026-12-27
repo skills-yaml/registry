@@ -4,7 +4,11 @@
 
 Store each plugin version in a real directory at
 `plugins/<namespace>/<plugin-id>/v<semver>/`. The namespace and plugin ID must
-each be 1–64 characters and match `[a-z0-9]+(?:-[a-z0-9]+)*`.
+each be 1–64 characters and match `[a-z0-9]+(?:-[a-z0-9]+)*`. A plugin ID must
+be unique across all namespaces, because the generated marketplaces name each
+entry by its plugin ID alone. When the plugin's namespace has a
+`skills/<namespace>/manifest.yaml`, its `plugins` map must list the plugin at
+its `latest` version.
 
 A plugin directory contains one or more exact version directories and a
 required `latest` symlink directly to the highest semantic version in that

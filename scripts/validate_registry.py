@@ -406,7 +406,11 @@ class RegistryValidator:
             self.validate_plugin_version(namespace, package_path.name, version_path)
 
     def validate_marketplaces(self) -> None:
-        marketplaces = render_marketplaces(self.current_plugins)
+        try:
+            marketplaces = render_marketplaces(self.current_plugins)
+        except ManifestError as error:
+            self.error("plugins", str(error))
+            return
         for path in MARKETPLACE_PATHS:
             expected = marketplaces.get(path)
             try:
@@ -840,11 +844,14 @@ class RegistryValidator:
                for skill_id, version in packages_value.items()):
             self.error(path, "packages contain an invalid exact coordinate")
 
-        if "plugins" in manifest:
-            plugins = manifest["plugins"]
+        if "plugins" in manifest or current_plugins:
+            plugins = manifest.get("plugins", {})
             if not isinstance(plugins, dict):
                 self.error(path, "plugins must map plugin ids to exact version strings")
             else:
+                remedy = "the Workspace packager must list it" if namespace == "workspace" else "run task manifest"
+                for plugin_id in sorted(current_plugins.keys() - plugins.keys()):
+                    self.error(path, f"missing plugin: {plugin_id}; {remedy}")
                 for plugin_id, version in plugins.items():
                     if (not isinstance(plugin_id, str) or not NAME_PATTERN.fullmatch(plugin_id)
                             or not isinstance(version, str) or not SEMVER_PATTERN.fullmatch(version)):

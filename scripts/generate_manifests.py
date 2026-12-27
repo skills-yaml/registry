@@ -93,6 +93,14 @@ def current_plugins(root: Path) -> dict[str, dict[str, str]]:
 
 
 def render_marketplaces(plugins: dict[str, dict[str, str]]) -> dict[Path, str]:
+    """Render both catalogs. Entries are named by plugin ID alone, so IDs must be unique."""
+    coordinates: dict[str, list[str]] = {}
+    for namespace, packages in sorted(plugins.items()):
+        for plugin_id, version in packages.items():
+            coordinates.setdefault(plugin_id, []).append(f"plugin:{namespace}/{plugin_id}@{version}")
+    for plugin_id, owners in sorted(coordinates.items()):
+        if len(owners) > 1:
+            raise ManifestError(f"plugin ID {plugin_id} must be unique across namespaces: {', '.join(owners)}")
     claude_entries = []
     codex_entries = []
     for namespace, packages in sorted(plugins.items()):
@@ -193,6 +201,7 @@ def main(argv: list[str] | None = None) -> int:
     stale = []
     try:
         plugins = current_plugins(args.root)
+        marketplaces = render_marketplaces(plugins)
         for namespace_dir in sorted(skills.iterdir()):
             if not namespace_dir.is_dir() or namespace_dir.is_symlink():
                 continue
@@ -205,7 +214,6 @@ def main(argv: list[str] | None = None) -> int:
             stale.append(manifest.relative_to(args.root).as_posix())
             if not args.check:
                 manifest.write_text(expected, encoding="utf-8")
-        marketplaces = render_marketplaces(plugins)
         for relative in MARKETPLACE_PATHS:
             path = args.root / relative
             expected = marketplaces[relative].encode() if relative in marketplaces else None
