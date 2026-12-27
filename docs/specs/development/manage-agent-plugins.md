@@ -347,14 +347,15 @@ On 2026-12-17, `task check` validated 29 packages and 474 exact releases
 against `origin/main` and passed all 82 tests.
 
 On 2026-12-27, a review of the released range `62c9f06..5cde6c9` led to rules
-H1–H4. Each regression test failed against the released scripts and passed
-after its fix:
+H1–H4 and eight new tests. Seven failed against the scripts at `5cde6c9` and
+passed after the fixes. The eighth, which adds a ledger entry (H3), is an
+acceptance check and passed before and after:
 
 | Rule | Evidence |
 | --- | --- |
 | H1 (A1, A5) | `728bdac`: generator and validator tests for a plugin ID shared by two namespaces. |
 | H2 (A6) | `728bdac`: validator tests for `workspace` and other manifests that omit a current plugin. |
-| H3 (A4) | `17bc918`: tests that remove or add ledger entries, and tests for an unreadable base ledger. |
+| H3 (A4) | `17bc918`: tests that reject removed ledger entries and report an unreadable base ledger. A separate acceptance check confirms that adding an entry is still allowed. |
 | H4 (A7) | `6b7e5bf`: a tagging test with a mismatched tag and a refused tag that sort before valid new ones. |
 
 `task check` on that branch validated 30 packages and 499 exact releases
