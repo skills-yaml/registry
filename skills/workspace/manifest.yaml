@@ -1,36 +1,37 @@
 schema_version: 2
 namespace: workspace
-toolkit_version: "0.19.0"
+toolkit_version: "0.20.0"
 source_repository: "https://github.com/skills-yaml/workspace.git"
-source_revision: "59e8ad3a02a57ad1b5b659fd9deb752e627ee893"
+source_revision: "e6ebe4df5166c3b7f414c810a713094a99cab574"
 workspace_docs_compatibility: "11.x"
 minimum_skm_version: "0.7.0"
 skm_adapter_compatibility: "2.x"
 packages:
-  address-review-feedback: "0.6.1"
-  adopt-workspace-structure: "0.14.1"
-  analyze-repository: "0.6.1"
-  coordinate-multi-agent-development: "0.3.1"
-  design-domain-model: "0.3.1"
-  fix-bug: "0.6.1"
-  fix-ci: "0.6.1"
-  implement-spec: "0.7.1"
-  implement-spec-with-subagents: "0.2.1"
-  maintain-project-docs: "0.4.1"
-  monitor-ci: "0.7.1"
-  plan-implementation: "0.7.1"
-  pr-lifecycle-supervisor: "0.1.0"
-  report-repository-status: "0.3.1"
-  review-changes: "0.8.1"
-  review-security: "0.9.1"
-  wk-adopt: "0.6.1"
-  wk-analyze: "0.6.1"
-  wk-deliver: "0.6.1"
-  wk-document: "0.4.1"
-  wk-plan: "0.5.1"
-  wk-review: "0.6.1"
-  wk-spec: "0.5.1"
-  write-spec: "0.8.1"
+  address-review-feedback: "0.6.2"
+  adopt-workspace-structure: "0.15.0"
+  analyze-repository: "0.6.2"
+  coordinate-multi-agent-development: "0.3.2"
+  design-domain-model: "0.3.2"
+  fix-bug: "0.6.2"
+  fix-ci: "0.6.2"
+  implement-spec: "0.7.2"
+  implement-spec-with-subagents: "0.2.2"
+  maintain-project-docs: "0.4.2"
+  monitor-ci: "0.7.2"
+  plan-implementation: "0.7.2"
+  pr-lifecycle-supervisor: "0.1.1"
+  report-repository-status: "0.3.2"
+  review-changes: "0.8.2"
+  review-security: "0.9.2"
+  wk-adopt: "0.6.2"
+  wk-analyze: "0.6.2"
+  wk-deliver: "0.6.2"
+  wk-document: "0.4.2"
+  wk-init: "0.1.0"
+  wk-plan: "0.5.2"
+  wk-review: "0.6.2"
+  wk-spec: "0.5.2"
+  write-spec: "0.8.2"
 bundles:
   all-workspace-skills:
     packages:
@@ -54,6 +55,7 @@ bundles:
       - wk-analyze
       - wk-deliver
       - wk-document
+      - wk-init
       - wk-plan
       - wk-review
       - wk-spec

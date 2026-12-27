@@ -2,12 +2,12 @@
 name: report-repository-status
 description: Report repo status, project status or spec status, including local changes, worktrees, local/remote branches and per-spec lifecycle status. Recommend merge, discard candidate or keep/finish from evidence in one fixed report template shared by every agent; reporting stays read-only.
 metadata:
-  skm-version: "0.3.1"
+  skm-version: "0.3.2"
   skm-source-repository: "https://github.com/skills-yaml/workspace.git"
-  skm-source-revision: "59e8ad3a02a57ad1b5b659fd9deb752e627ee893"
+  skm-source-revision: "e6ebe4df5166c3b7f414c810a713094a99cab574"
   skm-source-path: "workspace/instructions/skills/report-repository-status"
-  skm-source-integrity: "sha256:1852b2795297ef59deeaa2baeb09031107077e78d881ed9f3a88062ccb359564"
-  workspace-toolkit-version: "0.19.0"
+  skm-source-integrity: "sha256:f099947db4e9670921a73ecf5f5f6b4c91c0cc647060d28676632165f4fc9db2"
+  workspace-toolkit-version: "0.20.0"
   workspace-docs-compatibility: "11.x"
   minimum-skm-version: "0.7.0"
   skm-adapter-compatibility: "2.x"
@@ -41,7 +41,17 @@ locks for inspections; disable external diff/text conversion for diff reads.
 Do not run tests merely to answer status. Inspect existing checks and freshness;
 missing validation is a gap, not a pass. Record observation time and revision.
 
-For a full repository report collect:
+For an ordinary status report (when the user does not explicitly ask for full
+remote branch listings or detailed `test`/`blocked`/`done` specs), focus on
+local worktrees/workspaces, local branches, and specs in `backlog` or
+`development`, and give only a generic overview (counts) of the rest — such as
+the number of specs in `test`, `blocked`, and `done` (in `Summary -> Specs`),
+and the number of remote branches / remote-only branches (in `Summary -> Sources`).
+Expand remote-only branches or `test`/`blocked`/`done`/`legacy` specs in detail
+only when explicitly requested by the user (or when a spec is linked to active
+local work or has a catalog/file mismatch).
+
+For a repository report collect:
 
 - Current HEAD/ref/upstream and staged, unstaged, untracked, conflicted and relevant
   submodule state; distinguish uncommitted changes from committed unique work.
@@ -51,14 +61,17 @@ For a full repository report collect:
 - Local branches, upstreams and ahead/behind against explicitly named targets;
   include no-upstream and detached cases. Check stash presence and relevant
   ignored files before any discard recommendation, without opening secrets.
-- All requested remotes' live branch heads using trusted read-only queries, alongside
-  cached remote-tracking refs. Skip untrusted or unverified Git destinations and
+- For remotes, check live target heads needed to compare local branches plus the
+  total remote branch count and remote-only branch count for `Summary -> Sources`
+  (list individual remote-only branches in `Branches and Remotes` only when
+  explicitly requested). Skip untrusted or unverified Git destinations and
   execution paths, or use a trusted host API. No configured remote, skipped or
   failed query and missing live objects are separate states. State limits and scope.
-- Every non-legacy spec file and catalog entry, their recorded states, open
-  acceptance/gate evidence and blocked fields; WIP or coordination evidence,
-  release ledger and available PR/check/merge/publication evidence. Host queries
-  are optional when unavailable; their absence limits readiness claims.
+- Specs in `backlog` and `development` in detail, plus counts of `test`, `blocked`,
+  and `done` specs in `Summary -> Specs` (inspecting individual `test`, `blocked`,
+  or `done` specs only when requested, linked to active local work, or inconsistent);
+  WIP or coordination evidence, release ledger and available PR/check/merge/publication
+  evidence. Host queries are optional when unavailable; their absence limits readiness claims.
 
 ## Connect Changes to Specs
 
@@ -77,10 +90,13 @@ alone does not prove acceptance, actual merge, release or safe deletion.
 
 ## Report Spec Status
 
-Report spec status for every full, project or spec status request, not only for
-specs linked to local work. Cover every in-scope backlog, development, test and
-blocked spec, plus any done spec that is requested, linked to current work or
-inconsistent; count the remaining done specs. Include legacy specs only on request.
+Report spec status for every repository, project or spec status request, not
+only for specs linked to local work. By default (unless the user explicitly asks
+for `test`, `blocked`, `done`, or `legacy` specs), list individual rows only for
+`backlog` and `development` specs, plus any `test`, `blocked`, or `done` spec
+that is explicitly requested, linked to active local work, or inconsistent; give
+a generic count overview of the remaining `test`, `blocked`, and `done` specs in
+the Summary. Include `legacy` specs only on request.
 For each listed spec give its primary feature, catalog state, file directory and
 recorded State, consistency, delivery evidence, open acceptance/review/CI/version/
 memory gaps, linked work items and smallest next lifecycle action. Follow the
@@ -111,6 +127,12 @@ rename or drop any of them. A narrow request keeps every heading: fill the
 sections it covers and write `Not in scope for this request.` under the others.
 Use the template's empty, out-of-scope and `unknown` markers exactly; never leave
 a value blank or invent one. Emit none of the template's comment guidance.
+Unless the user asks for full remote or non-active spec detail, keep `Work Items
+and Worktrees` focused on local workspaces/worktrees, `Spec Status` focused on
+`backlog` and `development` specs (with `test`/`blocked`/`done` summarized by
+count in `Summary -> Specs`), and `Branches and Remotes` focused on local
+branches (recording total remote and remote-only branch counts in
+`Summary -> Sources`, e.g., `live remotes (origin: N branches, M remote-only)`).
 The summary leads with overall status and the most consequential blockers.
 Include source, time/revision and uncertainty so the user can assess freshness.
 Identify external worktrees with stable labels plus branch/HEAD, and use project-

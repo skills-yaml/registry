@@ -2,16 +2,16 @@
 name: write-spec
 description: Write a development specification from an accepted request before implementation. Use when scope, behavior, acceptance criteria, affected areas, validation, risks, versions or unresolved decisions need an explicit contract.
 metadata:
-  skm-version: "0.8.1"
+  skm-version: "0.8.2"
   skm-source-repository: "https://github.com/skills-yaml/workspace.git"
-  skm-source-revision: "59e8ad3a02a57ad1b5b659fd9deb752e627ee893"
+  skm-source-revision: "e6ebe4df5166c3b7f414c810a713094a99cab574"
   skm-source-path: "workspace/instructions/skills/write-spec"
   skm-source-integrity: "sha256:439fe84fd04c9510928af4e208ea8b3239f41edd006c618867db8aaf0d85091a"
-  workspace-toolkit-version: "0.19.0"
+  workspace-toolkit-version: "0.20.0"
   workspace-docs-compatibility: "11.x"
   minimum-skm-version: "0.7.0"
   skm-adapter-compatibility: "2.x"
-  skm-dependencies: "workspace/design-domain-model@0.3.1"
+  skm-dependencies: "workspace/design-domain-model@0.3.2"
 ---
 
 # Write Spec

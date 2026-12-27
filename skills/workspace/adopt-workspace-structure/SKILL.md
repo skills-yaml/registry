@@ -1,13 +1,13 @@
 ---
 name: adopt-workspace-structure
-description: Adopt, upgrade, repair, or assess workspace documentation with guided architecture and technology decisions. Use for workspace initialization, version migration, conformance repair, or adoption planning; involve the user in material choices and turn agreed deferred improvements into actionable specs.
+description: Adopt, initialize (init), upgrade, repair, or assess workspace documentation with guided architecture and technology stack decisions. Use for workspace init, fresh adoption, version migration, conformance repair, or adoption planning; interview the user to define architecture, tools, and stack and turn agreed deferred improvements into actionable specs.
 metadata:
-  skm-version: "0.14.1"
+  skm-version: "0.15.0"
   skm-source-repository: "https://github.com/skills-yaml/workspace.git"
-  skm-source-revision: "59e8ad3a02a57ad1b5b659fd9deb752e627ee893"
+  skm-source-revision: "e6ebe4df5166c3b7f414c810a713094a99cab574"
   skm-source-path: "workspace/instructions/skills/adopt-workspace-structure"
-  skm-source-integrity: "sha256:de15a0e9fd7c31939d279ef34e635382e0615d186d6d10f4bbd0f39effd0d497"
-  workspace-toolkit-version: "0.19.0"
+  skm-source-integrity: "sha256:0be83752c99df5c45a7686c534747d4e0d832649a2a42c024d892e976c1a7820"
+  workspace-toolkit-version: "0.20.0"
   workspace-docs-compatibility: "11.x"
   minimum-skm-version: "0.7.0"
   skm-adapter-compatibility: "2.x"
@@ -15,12 +15,11 @@ metadata:
 
 # Adopt Workspace Structure
 
-Manage workspace adoption as a project-local, spec-driven migration. Preserve
-existing policy and project behavior while bringing documentation, instructions,
-specs, and durable memory into the selected `workspace-docs` contract. After
-bounded read-only discovery, involve the user in material architecture and
-technology decisions before writing project-specific guidance. An observed
-stack is evidence of the present, not consent to its future or to a replacement.
+Adopt the selected `workspace-docs` contract for project documentation,
+instructions, specs, and durable memory through a project-local, spec-driven migration.
+Preserve existing policy and behavior. After bounded read-only discovery, ask
+the user to make material architecture and technology choices before writing
+project guidance. An observed stack grants no consent to keep or replace it.
 
 For repository-controlled conflicts, use the applicable current source under
 `workspace/instructions/` as the source of truth. Historical packages apply
@@ -28,23 +27,20 @@ only when pinned; report unresolved conflicts between current instruction files.
 
 ## Establish Authority and Scope
 
-1. Determine whether the user requested assessment only or authorized changes.
-   Keep assessment requests read-only; do not infer permission to migrate.
+1. Establish whether the user authorized changes. Assessment alone is read-only
+   and grants no permission to migrate.
 2. Treat a direct human request to adopt, upgrade, repair, or migrate the
    workspace as prospective instruction-change approval only for the governed
    instructions necessary to that named target. A general implementation or
    delivery request is not approval. Do not edit governed instructions first
    and request approval afterward.
-3. Resolve the current repository root and operate only inside it. Do not
-   inspect parent directories, sibling repositories, or machine-wide state.
+3. Resolve the repository root. Operate inside it and never inspect parent
+   directories, sibling repositories, or machine-wide state.
 4. Read the repository's existing `AGENTS.md`, `DESIGN.md`, `README.md`, task
    and SDLC guidance, `workspace/specs/README.md`, relevant specs, and durable
-   memory before editing. Record required files that do not exist as adoption
-   gaps.
-5. Inspect the branch, status, and current tree. Preserve unrelated and
-   pre-existing user changes.
-6. Identify the current pinned `workspace-docs@X.Y.Z` version, if any, and the
-   target version requested by the user.
+   memory before edits. Record missing required files as adoption gaps.
+5. Inspect the branch, status, and tree. Preserve unrelated and existing user changes.
+6. Identify any pinned `workspace-docs@X.Y.Z` version and the user's target.
 
 If two or more agents may mutate the repository concurrently, invoke
 `coordinate-multi-agent-development` before delegated edits. Give each
@@ -66,22 +62,21 @@ Use a standard package from this order:
 1. The current repository's `workspace/instructions/standards/workspace-docs/`.
 2. A source explicitly provided by the user.
 3. The [bundled workspace-docs standard](references/workspace-docs/README.md)
-   that ships with this skill. It includes the canonical
+   shipped with this skill includes the canonical
    [Agent Migration Guide](references/workspace-docs/AGENT_MIGRATION.md),
    versioning rules, every versioned manifest, template, audit checklist, and
-   migration note from the source standard tree. Use it without network access
-   or another checkout when neither of the first two sources is available.
+   migration note. Use it offline, without another checkout, if neither of
+   the first two sources is available.
 4. The documented canonical `skills-yaml/workspace` repository when network
    access and the requested operation authorize retrieval.
 
-The bundled `default` and `latest` are plain-text pointer files because portable
-skill packages cannot contain source symlinks. Read their version-directory
-names; do not treat them as version directories. When installing the complete
-bundled standard in the current project, copy its regular files and version
-directories to `workspace/instructions/standards/workspace-docs/`, then create
-contained relative `default` and `latest` symlinks to the named directories.
-Check occupied destinations before copying, and never overwrite a different
-standard tree silently. Do not copy the plain-text pointers as alias files.
+Portable skill packages cannot contain source symlinks, so bundled `default`
+and `latest` are text files naming version directories. When installing the
+complete bundle, check occupied destinations and copy its regular files and
+version directories to the project's `workspace/instructions/standards/workspace-docs/`.
+Use the pointer contents to create contained relative `default` and `latest`
+symlinks. Never use the text files as directories or copy them as alias files.
+Never silently overwrite a different standard tree.
 
 Pin a concrete version before copying or editing. Never discover a standard by
 searching unrelated local projects. If the bundled copy is missing or invalid
@@ -99,11 +94,10 @@ Read these resources completely from the selected package:
   it
 - `<target-version>/migration.md` for an update or repair
 
-Read intermediate migration notes when crossing more than one released
-version. Historical migration examples are context, not commands to execute
-blindly: inspect each against the current repository, target manifest, approved
-scope, and applicable authority before acting. Treat the target manifest as the
-structural source of truth.
+Read intermediate migration notes when crossing multiple releases. Before
+acting on historical examples, check each against the repository, target
+manifest, approved scope, and applicable authority. The target manifest is
+the structural source of truth.
 
 ## Classify the Work
 
@@ -126,44 +120,41 @@ existing content.
 
 ## Discover and Discuss Project Choices
 
-Inspect only this repository's layout, components, manifests, schemas/migrations,
-CI/infrastructure configuration, technical docs and prior user decisions. Do not
-read secret values or infer a database from a backend language. Distinguish
-observed facts, inferred relationships and unknowns. Keep the target standard's
-required workspace structure separate from optional application components.
+Inspect this repository's layout, components, manifests, schemas/migrations,
+CI/infrastructure configuration, technical docs, and prior user decisions only.
+Never read secrets or infer a database from a backend language. Distinguish
+facts, inferences, and unknowns. Separate the target's required structure from
+optional application components.
 
-For adoption, update or repair of project-specific guidance, read
+For adoption, init, update or repair of project guidance, read
 [the project conversation and deferral guide](references/project-conversation.md).
-Explain the observed architecture in plain language and ask focused questions
-about unresolved goals, constraints and material structure/technology choices.
-Use a small relevant batch and wait for actual answers before dependent writes;
-continue independent read-only inspection while waiting. Silence is not a choice.
-Do not replace this conversation with silent scaffolding or generic approval of
-file edits. Reuse answers already provided; a fully specified choice needs no
-repeat question or additional routine delivery permission.
+When architecture or stack is undefined (including `init`), run its structured
+architecture interview before writing project guides.
+Explain the observed architecture plainly. Batch focused questions on unresolved
+goals, constraints, and material structure or technology choices. Wait for
+answers before dependent writes while continuing read-only inspection. Silence,
+silent scaffolding, and generic edit approval never settle choices. Reuse
+complete answers without repeat questions or routine delivery approval.
 
-Ask the user whenever information needed for the adoption is missing, unclear,
-or conflicting and the repository does not settle it: the intended mode
-(assessment, adoption, update, or repair), target version when ambiguous, scope
-and file ownership of conflicting content, manual policy to keep, branch or
-delivery expectations, and project goals or technology intent. Do not assume or
-invent an answer; use the host's question tool when available, give the options
-and your default, and wait for the answer before dependent writes. Record any
-answer that stays unavailable as an open question or required gap.
+Ask when needed information is missing, unclear, or conflicting: mode
+(assessment, adoption, update, repair), target version, conflicting file
+ownership, manual policy to keep, branch/delivery expectations, and project
+goals or stack intent. Use the host's question tool when available with options
+and a default, then wait before dependent writes. Never guess; record
+unanswered items as open questions or gaps.
 
-Where evidence indicates a problem, explain its concrete effect and compare
-proportionate alternatives with benefits, costs, migration risks and constraints.
-Keeping a suitable current approach is valid. Let the user choose to address an
-improvement now, retain the current approach, or defer with a follow-up spec.
-Recommendations are proposals until chosen; adoption authority does not authorize
-application refactors or new infrastructure/CI behavior. Resolve policy conflicts
-within the named approval scope rather than silently replacing manual policy.
+For observed problems, explain the concrete effect and compare proportionate
+options by benefit, cost, migration risk, and constraints. Let the user choose
+to improve now, keep a suitable approach, or defer in a follow-up spec. Treat
+recommendations as proposals until chosen. Adoption grants no authority for
+application refactors or new infrastructure/CI behavior. Resolve policy
+conflicts within the named approval scope and preserve other manual policy.
 
-Record confirmed choices, evidence and dispositions in the migration spec/file
-map. Add or adapt only the technical guides appropriate to those choices; do not
-copy this standards repository's example stack or project structure as target
-facts. Missing optional applications need no invented frontend/backend/database.
-Assessment reports proposals, questions and possible follow-ups read-only.
+Record confirmed choices, evidence, and dispositions in the migration spec and
+file map. Add or adapt only matching technical guides. Never present this
+repository's example stack or structure as target facts or invent an optional
+frontend, backend, or database. Report assessment proposals, questions, and
+possible follow-ups read-only.
 
 ## Create the Migration Contract
 
@@ -269,13 +260,11 @@ map. Do not create a spec or change files unless the user also requested fixes.
 
 ## Claude Instruction Pointer
 
-Apply this compatible skill-level scaffold after root `AGENTS.md` exists; it
-adds Claude discovery without changing the selected standard's required-file
-contract. Use the [Claude pointer template](templates/CLAUDE.md.template) to
-create root `CLAUDE.md`. Copy its content as a regular file at the project root,
-not under `workspace/` or the standard directory. Its relative link must resolve
-to root `AGENTS.md`; never duplicate policy or copy this repository's manual
-instructions into a target project.
+Once root `AGENTS.md` exists, use the [Claude pointer](templates/CLAUDE.md.template)
+to add Claude discovery without changing the standard's required-file contract.
+Copy the template into a regular `CLAUDE.md` at the project root. Its relative
+link must resolve to root `AGENTS.md`. Never duplicate policy or copy this
+repository's manual instructions into the target project.
 
 - **Fresh adoption:** inspect root `CLAUDE.md` before writing. If absent, create
   it from the template after `AGENTS.md` is created.
@@ -293,11 +282,11 @@ instructions into a target project.
 - **Assessment:** report a missing, empty, invalid, or unresolved pointer
   without creating files or changing existing instructions.
 
-Verify the resulting regular file or deliberately preserved in-repository
-pointer, its root-relative AGENTS.md target, and preserved manual content.
-Record the pointer result and any unresolved deviation in the migration spec
-and handoff. Missing or invalid template resources block creation; do not invent
-an empty file or infer success from the source repository's own CLAUDE.md.
+Verify the regular file or deliberately preserved in-repository pointer,
+its root-relative AGENTS.md target, and preserved manual content. Record
+the result and unresolved deviations in the migration spec and handoff.
+Missing or invalid templates block creation. Never substitute an empty file
+or infer success from the source repository's CLAUDE.md.
 
 ## Enforce Migration Boundaries
 

@@ -2,16 +2,16 @@
 name: review-security
 description: Perform a threat-focused review of code, configuration, dependencies, or proposed changes. Use when a change affects authentication, authorization, secrets, untrusted input, file or network access, supply chain, execution boundaries, sensitive data, or when the user requests a security review.
 metadata:
-  skm-version: "0.9.1"
+  skm-version: "0.9.2"
   skm-source-repository: "https://github.com/skills-yaml/workspace.git"
-  skm-source-revision: "59e8ad3a02a57ad1b5b659fd9deb752e627ee893"
+  skm-source-revision: "e6ebe4df5166c3b7f414c810a713094a99cab574"
   skm-source-path: "workspace/instructions/skills/review-security"
   skm-source-integrity: "sha256:fa9496057d482acb296bd0b88cd8e7c0f7bdaa46aa97a2f72a8138de9cc08bbc"
-  workspace-toolkit-version: "0.19.0"
+  workspace-toolkit-version: "0.20.0"
   workspace-docs-compatibility: "11.x"
   minimum-skm-version: "0.7.0"
   skm-adapter-compatibility: "2.x"
-  skm-dependencies: "workspace/design-domain-model@0.3.1"
+  skm-dependencies: "workspace/design-domain-model@0.3.2"
 ---
 
 # Review Security
