@@ -15,8 +15,12 @@ This document records the repository layout and ownership boundaries for `regist
 
 - `README.md`
 - Root source directories and configuration files
+- `PLUGIN_STRUCTURE.md` for the plugin package contract and
+  `docs/guides/build-and-manage-skills.md` for the skill authoring workflow
 - `Taskfile.yml`, `scripts/`, and `.github/workflows/ci.yml` for deterministic
   registry validation and CI enforcement
+- `scripts/tag_plugin_releases.py` and `.github/workflows/tag-plugin-releases.yml`
+  for plugin release tagging
 - `docs/projects/registry/inventory.md`
 
 ## Required Rules
@@ -24,8 +28,11 @@ This document records the repository layout and ownership boundaries for `regist
 - Follow the existing directory layout and nearest local pattern.
 - Keep generated workspace-docs context inside generated markers.
 - Keep legacy specs in place unless a separate migration is explicitly requested.
-- Keep published packages under `skills/<namespace>/<skill-id>/` and registry
-  validation under `scripts/`.
+- Keep published skill packages under `skills/<namespace>/<skill-id>/`, plugin
+  packages under `plugins/<namespace>/<plugin-id>/`, and registry validation
+  under `scripts/`.
+- Generate `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json`
+  from plugin packages with `task manifest`.
 - Keep `docs/upstream/skm-cli.txt` as the skm help the docs were last reviewed
   against; replace it only when closing a `docs-review` issue.
 - Keep documentation specific to one namespace under

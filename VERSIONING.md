@@ -1,6 +1,6 @@
 # Versioning Specification
 
-This document defines the **versioning scheme** for skills and agents in the registry. All versioned entities must follow this specification for compatibility with the `skm` tool.
+This document defines the **versioning scheme** for skills, plugins, and agents in the registry.
 
 ---
 
@@ -8,6 +8,7 @@ This document defines the **versioning scheme** for skills and agents in the reg
 
 The registry supports versioning for:
 - **Skills**: Individual skill packages with their own release cycles
+- **Plugins**: Agent-installable packages with exact versions and release tags
 - **Agents**: Agent-specific configurations and integrations
 
 Versioning enables:
@@ -204,6 +205,19 @@ skills:
 ```
 
 ---
+
+## Plugin Versioning
+
+Plugin directories at `plugins/<namespace>/<id>/v<semver>/` become immutable
+once released on `main`. The only alias is `latest`, which points to the
+highest semantic version. See [Plugin Structure](./PLUGIN_STRUCTURE.md) for the
+package contract.
+
+The release workflow creates the annotated tag
+`plugin/<namespace>/<id>/v<semver>` on the first `main` commit containing that
+version. The tag and its commit SHA together pin the exact release. Each
+release may add at most one new version per plugin, enforced against
+`origin/main`.
 
 ## 🤖 Agent Versioning
 
@@ -451,11 +465,20 @@ withdrawn:
       Why this release could not stay published, and what replaces it.
 ```
 
-The validator checks that the withdrawn version directory is gone from the tree,
-and that the entry carries a well-formed coordinate, a date and a reason. The
-entry then stays in the ledger permanently: it is the record of why a version
-number resolves to nothing. Publish the replacement in the same change and
-move `latest` and `default` to it, so the package still resolves.
+The validator checks that the withdrawn version directory is gone from the tree
+and that the entry carries a well-formed coordinate, a date and a reason. Keep
+the entry in the ledger permanently so consumers can see why the version is
+unavailable. For a skill withdrawal, publish the replacement in the same change
+and move the skill's `latest` and `default` to it.
+
+Use `plugin:<namespace>/<id>@<version>` for a plugin withdrawal. When
+withdrawing a skill version, withdraw every plugin version that embeds it in
+the same change. Remove those exact plugin directories and record their
+coordinates in the ledger. Point the plugin's `latest` to the highest
+remaining version, or remove the package if none remain. Run `task manifest`
+so the catalogs fall back to the highest remaining version or drop the plugin
+entry when all versions are withdrawn. Retain the withdrawn versions' tags in
+Git history.
 
 Choose the replacement's version number by what changed for consumers. A
 withdrawal that alters what a skill tells an agent to do is at least a minor

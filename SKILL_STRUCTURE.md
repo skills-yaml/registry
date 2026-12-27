@@ -91,8 +91,9 @@ together with its provenance fields.
 
 #### Skill Name Rules
 
-- Must be **kebab-case** (lowercase, hyphens only)
-- No spaces, underscores, or special characters
+- Use 1–64 characters, including lowercase ASCII letters, digits, and single
+  hyphens between alphanumeric groups.
+- Apply the same length and character rules to the containing namespace name.
 - Must match the directory name
 - Examples: `spec`, `devops-manager`, `code-review`
 
@@ -107,6 +108,55 @@ The body of `SKILL.md` should include:
 5. **Support files** - Links to files in subdirectories (references/, templates/, etc.)
 
 See existing skills (`spec`, `devops-manager`) for examples.
+
+---
+
+## Agent Portability
+
+The registry uses the strict intersection of the documented `SKILL.md` rules
+in the **2026-09-21** verification snapshot.
+
+| Registry rule | Agent documentation |
+| --- | --- |
+| `name` is present | [Codex], [Cursor], [Copilot], [OpenCode], [Roo Code], [Kilo Code] |
+| `name` matches the containing skill directory | [OpenCode] |
+| `name` is 1–64 characters and consists of lowercase ASCII alphanumeric groups separated by single hyphens | [OpenCode], [Copilot] |
+| `description` is present and non-empty | [Codex], [Cursor], [Copilot], [OpenCode], [Roo Code], [Antigravity] |
+| `description` is at most 1024 characters | [Roo Code] |
+| Registry values are stored as strings under `metadata` | [Cursor], [Grok], [OpenCode] |
+
+The [dated SKM integration specification] lists sixteen supported agents.
+They are Claude Code, Codex, Copilot, Cursor, Antigravity, Pi, OpenCode, Cline,
+Kilo Code, Gemini CLI, Goose, Crush, OpenHands, Grok, Qwen Code, and Hermes.
+Roo Code supplies constraints for the registry baseline and is outside that roster.
+
+Claude Code, Antigravity, and Grok can default an omitted `name` to the directory
+name. Claude Code recommends a `description` and allows 1,536 characters in its
+skill listing across `description` and `when_to_use`. Grok can derive the
+description from the body. Pi allows the declared name to differ from the
+directory name. The registry requires both fields and a matching directory to
+cover the stricter documented rules. [Claude Code], [Antigravity], [Grok], [Pi]
+
+Store `skm-version`, `skm-dependencies`, and Workspace provenance as strings
+under `metadata`. Cursor and Grok accept `metadata`, and Grok and OpenCode
+ignore unknown frontmatter fields. Agents can load the skill without interpreting
+its registry-specific metadata. [Cursor], [Grok], [OpenCode]
+
+Re-derive the baseline when SKM adds an agent or a supported agent changes its
+`SKILL.md` rules. A stricter rule can break published skills and requires a
+separate breaking-change spec. More permissive rules leave the baseline valid.
+
+[dated SKM integration specification]: https://github.com/skills-yaml/skm/blob/20a9841890acfc3263f2d8cf55e80054e5d93b5a/workspace/specs/backlog/agents/agent-skill-directory-integration.md
+[Claude Code]: https://code.claude.com/docs/en/skills
+[Codex]: https://learn.chatgpt.com/docs/build-skills.md
+[Copilot]: https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills
+[Cursor]: https://cursor.com/docs/skills
+[Antigravity]: https://antigravity.google/docs/skills/
+[Pi]: https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md
+[OpenCode]: https://github.com/anomalyco/opencode/blob/v1.18.27/packages/web/src/content/docs/skills.mdx
+[Kilo Code]: https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/customize/skills.md
+[Grok]: https://docs.x.ai/build/features/skills-plugins-marketplaces
+[Roo Code]: https://github.com/RooCodeInc/Roo-Code/blob/main/src/services/skills/SkillsManager.ts
 
 ---
 

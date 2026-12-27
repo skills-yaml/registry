@@ -1,6 +1,6 @@
 # Spec: Agent Portability Baseline For Registry Skills
 
-Status: Backlog
+Status: Development
 
 Purpose: Guarantee that a skill published here installs and loads correctly in
 every agent SKM links into, and record the compatibility rules that guarantee
@@ -70,15 +70,14 @@ A published `SKILL.md` must satisfy all of:
 | `description` at most 1024 characters | Roo Code |
 | Registry-specific values live under `metadata` as strings | Cursor, Grok, OpenCode |
 
-The validator enforces five of these six today. Presence of `name`, the
-directory match, the character set, `description` presence, the 1024-character
-description cap, and the string-typed `metadata` map are all checked.
+Before this change, the validator enforced five of these six rules. It checked
+for `name`, directory matching, the character set, `description` presence, the
+1024-character description cap, and the string-typed `metadata` map.
 
-**The 64-character name cap is not enforced.** `NAME_PATTERN` at
-`scripts/validate_registry.py:24` is `[a-z0-9]+(?:-[a-z0-9]+)*`, which constrains
-the character set and hyphen placement but not length: a 70-character name passes
-today and would be rejected by OpenCode at install time. Closing that gap is the
-one code change this specification requires.
+**The 64-character name cap was missing.** `NAME_PATTERN` in
+`scripts/validate_registry.py` is `[a-z0-9]+(?:-[a-z0-9]+)*`, which constrains
+the character set and hyphen placement. A 70-character name passed the previous
+validator and exceeds OpenCode's documented limit in the dated baseline.
 
 Beyond it, the product is the written justification rather than new code: today
 the rules look arbitrary, and the first person to find one inconvenient has no
@@ -117,19 +116,58 @@ own spec; adding a more permissive one requires no change.
 
 ## 4. Verification and Acceptance Criteria
 
-- [ ] A name longer than 64 characters is rejected, with a regression test.
-- [ ] `SKILL_STRUCTURE.md` states the baseline, attributes each rule, and links
+- [x] A name longer than 64 characters is rejected, with a regression test.
+- [x] `SKILL_STRUCTURE.md` states the baseline, attributes each rule, and links
       to the documentation it came from.
-- [ ] The validator's frontmatter checks reference that section.
-- [ ] Every currently published skill satisfies the baseline once the length cap
-      is enforced. The longest published name is well under the limit, so no
-      existing package should need renaming; confirm before merging, because a
-      rename would be a breaking change requiring a withdrawal under
-      `WITHDRAWN.yaml`.
-- [ ] The supported-agent list and verification date are recorded.
-- [ ] `task check` and `task test` pass.
+- [x] The validator's frontmatter checks reference that section.
+- [x] Every currently published skill satisfies the baseline with the length
+      cap enforced.
+- [x] The supported-agent list and verification date are recorded.
+- [x] `task check` and `task test` pass.
 
-## 5. Risks and Mitigations
+## 5. Implementation Plan
+
+- Add boundary tests in `scripts/test_validate_registry.py` for names of 64
+  and 65 characters.
+- Apply the cap to skill and namespace directory names in
+  `scripts/validate_registry.py` and link the frontmatter checks to the
+  portability rationale.
+- Document the baseline and its sources in `SKILL_STRUCTURE.md`.
+- Track the spec in `docs/specs/development/` and update `docs/specs/README.md`.
+
+### Validation Gates
+
+- `task test`
+- `task check`, including registry validation and released-version immutability
+  against `origin/main`
+- `git diff --check`
+- Review the baseline rules, agent attributions, source links, verification date,
+  and review trigger. Check published name lengths on `origin/main`.
+
+### Validation Results
+
+- `task test` passed all 44 tests, including acceptance at 64 characters and
+  rejection at 65 characters for skill and namespace names.
+- `task check` passed registry and immutability validation against `origin/main`
+  for 29 packages and 474 exact releases, then passed all 44 tests.
+- `git diff --check` passed. The relocated spec also passed a whitespace check.
+- Reviewed all six baseline rules and their source links, the sixteen-agent
+  roster, the 2026-09-21 verification date, and the review trigger. The OpenCode
+  link targets its v1 documentation for the dated baseline.
+- The published skill tree matches `origin/main`. Its longest skill name is
+  `coordinate-multi-agent-development` (34 characters), and its longest namespace
+  is `software-development` (20 characters). No rename or withdrawal is required.
+
+The portability decision is recorded in `SKILL_STRUCTURE.md`. This change
+requires no separate agent memory entry.
+
+### Integration and Release
+
+- Integration through `develop` is pending.
+- Release through `main` is pending. The spec remains in development until
+  release is confirmed.
+
+## 6. Risks and Mitigations
 
 - *Risk*: The baseline is recorded once and rots as agents change their rules.
   *Mitigation*: The review trigger names the two events that invalidate it, and

@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import io
+import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -40,6 +42,14 @@ class GenerateManifestsTests(unittest.TestCase):
 
     def manifest(self, namespace: str) -> Path:
         return self.root / "skills" / namespace / "manifest.yaml"
+
+    def plugin(self, namespace: str, plugin_id: str, version: str = "1.0.0") -> Path:
+        package = self.root / "plugins" / namespace / plugin_id
+        (package / f"v{version}").mkdir(parents=True)
+        latest = package / "latest"
+        latest.unlink(missing_ok=True)
+        latest.symlink_to(f"v{version}")
+        return package
 
     def run_generator(self, *args: str) -> tuple[int, str]:
         out, err = io.StringIO(), io.StringIO()
@@ -116,12 +126,121 @@ class GenerateManifestsTests(unittest.TestCase):
     def test_leaves_workspace_and_namespaces_without_a_manifest_alone(self) -> None:
         self.package("workspace", "alpha")
         self.package("tools", "beta")
+        self.plugin("workspace", "toolkit")
         original = "schema_version: 1\nnamespace: workspace\npackages:\n  alpha: 1.0.0\n"
         self.manifest("workspace").write_text(original, encoding="utf-8")
         code, _ = self.run_generator()
         self.assertEqual(code, 0)
         self.assertEqual(self.manifest("workspace").read_text(encoding="utf-8"), original)
         self.assertFalse(self.manifest("tools").exists())
+        for path in generate_manifests.MARKETPLACE_PATHS:
+            self.assertIn("./plugins/workspace/toolkit/v1.0.0", (self.root / path).read_text(encoding="utf-8"))
+
+    def test_generates_marketplaces_for_all_namespaces(self) -> None:
+        self.plugin("workspace", "toolkit", "2.0.0")
+        self.plugin("tools", "zeta")
+        self.plugin("tools", "alpha", "1.2.3-rc.1")
+
+        self.assertEqual(self.run_generator()[0], 0)
+        sources = [
+            ("alpha", "./plugins/tools/alpha/v1.2.3-rc.1"),
+            ("zeta", "./plugins/tools/zeta/v1.0.0"),
+            ("toolkit", "./plugins/workspace/toolkit/v2.0.0"),
+        ]
+        claude_path = self.root / ".claude-plugin/marketplace.json"
+        codex_path = self.root / ".agents/plugins/marketplace.json"
+        self.assertEqual(set(self.root.rglob("*.json")), {claude_path, codex_path})
+        claude = json.loads(claude_path.read_bytes())
+        codex = json.loads(codex_path.read_bytes())
+        self.assertEqual(claude["name"], codex["name"])
+        self.assertTrue(claude["owner"]["name"])
+        self.assertEqual(claude["plugins"], [{"name": name, "source": path} for name, path in sources])
+        self.assertEqual(codex["plugins"], [
+            {"name": name, "source": {"source": "local", "path": path}} for name, path in sources
+        ])
+
+    def test_marketplace_check_is_idempotent(self) -> None:
+        self.plugin("tools", "alpha")
+        code, output = self.run_generator("--check")
+        self.assertEqual(code, 1)
+        paths = generate_manifests.MARKETPLACE_PATHS
+        for path in paths:
+            self.assertIn(f"stale: {path}", output)
+            self.assertFalse((self.root / path.parent).exists())
+
+        self.assertEqual(self.run_generator()[0], 0)
+        before = [(self.root / path).read_bytes() for path in paths]
+        self.assertEqual(self.run_generator("--check")[0], 0)
+        self.assertEqual(self.run_generator()[0], 0)
+        self.assertEqual([(self.root / path).read_bytes() for path in paths], before)
+
+        stale = self.root / paths[0]
+        stale.write_bytes(before[0].replace(b"\n", b"\r\n"))
+        code, output = self.run_generator("--check")
+        self.assertEqual(code, 1)
+        self.assertIn(f"stale: {paths[0]}", output)
+
+    def test_marketplaces_fall_back_after_withdrawal(self) -> None:
+        self.plugin("tools", "alpha")
+        package = self.plugin("tools", "alpha", "1.1.0")
+        self.assertEqual(self.run_generator()[0], 0)
+        paths = [self.root / relative for relative in generate_manifests.MARKETPLACE_PATHS]
+        for path in paths:
+            self.assertIn(b"./plugins/tools/alpha/v1.1.0", path.read_bytes())
+
+        (package / "v1.1.0").rmdir()
+        (package / "latest").unlink()
+        (package / "latest").symlink_to("v1.0.0")
+        self.assertEqual(self.run_generator()[0], 0)
+        for path in paths:
+            self.assertIn(b"./plugins/tools/alpha/v1.0.0", path.read_bytes())
+            self.assertNotIn(b"v1.1.0", path.read_bytes())
+
+    def test_no_plugins_requires_no_marketplaces(self) -> None:
+        self.assertEqual(self.run_generator()[0], 0)
+        self.assertEqual(self.run_generator("--check")[0], 0)
+        paths = generate_manifests.MARKETPLACE_PATHS
+        for path in paths:
+            self.assertFalse((self.root / path).exists())
+
+        package = self.plugin("tools", "alpha")
+        self.assertEqual(self.run_generator()[0], 0)
+        shutil.rmtree(package)
+        code, output = self.run_generator("--check")
+        self.assertEqual(code, 1)
+        for path in paths:
+            self.assertIn(f"stale: {path}", output)
+            self.assertTrue((self.root / path).is_file())
+        self.assertEqual(self.run_generator()[0], 0)
+        self.assertEqual(self.run_generator("--check")[0], 0)
+        for path in paths:
+            self.assertFalse((self.root / path).exists())
+
+    def test_generates_plugins_map_for_plugin_only_namespace(self) -> None:
+        self.plugin("tools", "zeta", "1.2.0")
+        self.plugin("tools", "123")
+        manifest = self.manifest("tools")
+        manifest.parent.mkdir()
+        manifest.touch()
+
+        self.assertEqual(self.run_generator()[0], 0)
+        self.assertIn('packages: {}\nplugins:\n  "123": "1.0.0"\n  "zeta": "1.2.0"\n',
+                      manifest.read_text(encoding="utf-8"))
+        self.assertEqual(self.run_generator("--check")[0], 0)
+
+    def test_rejects_malformed_or_missing_plugin_latest_targets(self) -> None:
+        package = self.plugin("tools", "alpha")
+        (package / "v01.0.0").mkdir()
+        (package / "v2.0.0").symlink_to("v1.0.0")
+        latest = package / "latest"
+        for target in (None, "v3.0.0", "./v1.0.0", "v01.0.0", "v2.0.0"):
+            with self.subTest(target=target):
+                latest.unlink(missing_ok=True)
+                if target is not None:
+                    latest.symlink_to(target)
+                code, output = self.run_generator()
+                self.assertEqual(code, 2)
+                self.assertIn(str(latest), output)
 
 
 if __name__ == "__main__":

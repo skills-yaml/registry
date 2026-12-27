@@ -111,3 +111,21 @@ reaches `main`, opens one `docs-review` issue in this registry. The
 automatically. skm pre-releases on `development` do not trigger it. skm issues
 diff the released help against `docs/upstream/skm-cli.txt`, which is refreshed
 when a review closes.
+
+## 2026-12-17 - Host Immutable Agent Plugins In The Registry
+
+- Type: decision
+- Source: spec
+- Confidence: high
+- Review: none
+- Supersedes: none
+
+Content:
+
+The registry hosts plugins alongside skills. Exact plugin versions become
+immutable on `main`, and each is pinned by an annotated, slash-separated tag
+`plugin/<namespace>/<id>/v<semver>` and its commit SHA. Plugin content follows
+a closed allow-list. Embedded skills must match non-withdrawn exact skill
+releases in the same tree, including file bytes and modes. See the
+[plugin spec](../../docs/specs/development/manage-agent-plugins.md) and
+[package contract](../../PLUGIN_STRUCTURE.md).
