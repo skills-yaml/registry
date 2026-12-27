@@ -30,6 +30,38 @@ absence of a reply is never acceptance. If choices are already fully specified,
 explain the resulting plan and proceed within existing authority. Routine
 commits, testing and safe delivery need no fresh approval.
 
+## Architecture and Technology Definition Interview
+
+When initializing a workspace (`init` / fresh adoption) or when the repository's
+architecture and technology stack are undefined or incomplete, ask the user to
+describe and define the architecture through a concise series of focused
+questions. Suggest best-fit tools with concrete tradeoffs and a clear
+recommended default for the project's goals and constraints, while respecting
+the user's stated preferences. Skip areas that do not apply to the project, and
+never invent components the user did not confirm.
+
+Ask in small batches (2–4 related questions per turn, using the host's question
+tool when available), skipping rows that do not apply:
+
+| Area | Questions to resolve | Recommended default / rule |
+| --- | --- | --- |
+| 1. Workspace & governance | Mode (init/adopt/upgrade/repair/assess), target `workspace-docs` version, manual policy to preserve, branch/PR workflow (`main`/`develop` or trunk-based), release cadence | Target standard's `default` pointer; preserve manual rules outside `AGENT-CONTEXT` |
+| 2. Purpose, shape & constraints | Problem solved, users/consumers, runtime shape (CLI, library, web/mobile app, API, worker, docs-only, multi-service), top constraints (simplicity, cost, scale, privacy, familiarity) | Optimize for the simplest architecture that meets stated constraints |
+| 3. Repository & project structure | Single package, monorepo, or polyrepo; top-level ownership (`apps/`, `services/`, `packages/`, `infra/`, `scripts/`, `tests/`, `workspace/`); human-facing docs under `workspace/docs/` | Keep `workspace/` governance containers separate from application/runtime trees |
+| 4. Task runner & dev workflow | Preferred task runner (`Taskfile.yml` / Go Task, `just`, `make`, or native scripts); baseline commands (`lint`, `format`, `typecheck`, `test`, `build`, `check`); local env (`mise`/version files, Docker Compose, Devcontainers, Nix) | Recommend Go Task (`Taskfile.yml`); under a Taskfile-based standard, delegate from a thin `Taskfile.yml` or record an explicit documented deviation |
+| 5. Application stack | Backend language/framework, runtime/package manager, API style (REST/OpenAPI, GraphQL, RPC, events); frontend framework/platform and UI system; auth/identity (API keys, OAuth/OIDC, RBAC); test stack (unit/integration/E2E) | Suggest best-fit tools with concrete tradeoffs; skip unused layers |
+| 6. Data, storage & messaging | Relational/SQL (PostgreSQL, SQLite, etc.) and migration tool; NoSQL (document, KV, search, vector); block/object storage (S3-compatible, volumes); cache/queues; backup/retention needs | Never infer a database from a backend language; recommend PostgreSQL for general relational workloads |
+| 7. Secrets, security & privacy | Local dev secrets vs. CI/prod secret stores (platform secrets, KMS/SOPS, Vault); PII/regulated data boundaries; security scans (dependency audit, SAST, secret scanning) | Committed `.env.example` templates without secret values, with real `.env` files excluded from Git; zero committed secrets |
+| 8. Infrastructure & hosting | IaC tool (OpenTofu, Terraform, Pulumi, or none for libraries/CLIs) and state storage; hosting/compute (containers, serverless, PaaS, self-hosted); environments (`local`, `dev`/`staging`, `prod`) and promotion | Recommend OpenTofu for managed cloud infrastructure under Workspace standards; under a standard that requires OpenTofu, another IaC engine is an explicit documented deviation needing a user decision |
+| 9. CI/CD, quality gates & observability | CI platform (GitHub Actions, GitLab CI, etc.); required PR/merge checks; affected-job/monorepo fan-out; artifact/release pipelines; logging/metrics/tracing and rollback strategy | Run affected checks locally and required affected jobs in CI via Taskfile entrypoints |
+| 10. Scope triage & non-goals | What to configure now vs. defer into linked backlog specs; explicit non-goals so agents do not scaffold unused layers | Defer optional/non-blocking improvements into actionable specs; never defer required conformance gates |
+
+Record the user's confirmed choices in the adoption/migration spec and use them
+to select or adapt only the matching conditional technical guides (for example,
+`task.md`, `ci.md`, `quality_gates.md`, `project_structure.md`,
+`infrastructure.md`, backend/frontend guides) without creating guides for
+unselected technologies.
+
 ## Guide a Decision
 
 For each evidenced concern, distinguish a required adoption defect, a project

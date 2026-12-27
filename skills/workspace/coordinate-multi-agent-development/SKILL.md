@@ -2,12 +2,12 @@
 name: coordinate-multi-agent-development
 description: Let peer agents coordinate on one machine through atomic task and version claims, self-created detached worktrees, shared file scopes, independent review, serialized integration, and lossless recovery. No coordinator agent is required.
 metadata:
-  skm-version: "0.3.1"
+  skm-version: "0.3.2"
   skm-source-repository: "https://github.com/skills-yaml/workspace.git"
-  skm-source-revision: "59e8ad3a02a57ad1b5b659fd9deb752e627ee893"
+  skm-source-revision: "e6ebe4df5166c3b7f414c810a713094a99cab574"
   skm-source-path: "workspace/instructions/skills/coordinate-multi-agent-development"
   skm-source-integrity: "sha256:7dba0a5e00d20a5eaf7525b8cc5d3be95f7d3d8046dd1c2d51caedabeab1903f"
-  workspace-toolkit-version: "0.19.0"
+  workspace-toolkit-version: "0.20.0"
   workspace-docs-compatibility: "11.x"
   minimum-skm-version: "0.7.0"
   skm-adapter-compatibility: "2.x"

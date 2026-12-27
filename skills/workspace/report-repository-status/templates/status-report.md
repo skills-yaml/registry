@@ -50,9 +50,10 @@ step cell without exposing contents or absolute locations.
 | <repository-relative spec link> | <primary feature> | <catalog state> | <directory and recorded State> | <consistent, mismatch or unverified> | <test integration, main merge and publication each as verified, recorded only or none> | <unmet criteria, review, CI, version or memory gaps; blocked kind, reason and resume condition; or `none`> | <work item labels, PRs or `none`> | <smallest next lifecycle action or `none`> |
 
 <!--
-One row per backlog, development, test and blocked spec in scope. Add a done
-spec only when it is requested, linked to current work or a mismatch; otherwise
-it is counted only in the summary. Include legacy specs only when requested.
+By default (unless explicitly requested), include one row per backlog and
+development spec in scope; add a test, blocked or done spec only when requested,
+linked to active local work or a mismatch (otherwise report their counts in
+Summary). Include legacy specs only when requested.
 -->
 
 ## Branches and Remotes
@@ -62,7 +63,10 @@ it is counted only in the summary. Include legacy specs only when requested.
 | <project ref or consistent alias> | <short SHA> | <short SHA, unavailable or not configured> | <short SHA, marked cached> | <ahead/behind, ancestor, not ancestor or unknown> | <missing object/upstream, conflict, other limitation or `none`> |
 
 <!--
-Include live remote-only branches and local branches without an upstream.
+By default (unless explicitly requested), list only local branches (including
+those without an upstream) and record total remote and remote-only branch counts
+in `Summary -> Sources` (e.g. `live remotes (origin: N branches, M remote-only)`).
+List individual live remote-only branches only when requested.
 -->
 
 ## Next Steps

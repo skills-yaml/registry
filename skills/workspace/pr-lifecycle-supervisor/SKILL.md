@@ -2,16 +2,16 @@
 name: pr-lifecycle-supervisor
 description: Schedule recurring supervision of open and recently merged pull requests using independent review, developer repair, guarded merge, and post-merge CI checks. Use when the user requests ongoing automated PR management, not a one-time review or CI watch.
 metadata:
-  skm-version: "0.1.0"
+  skm-version: "0.1.1"
   skm-source-repository: "https://github.com/skills-yaml/workspace.git"
-  skm-source-revision: "59e8ad3a02a57ad1b5b659fd9deb752e627ee893"
+  skm-source-revision: "e6ebe4df5166c3b7f414c810a713094a99cab574"
   skm-source-path: "workspace/instructions/skills/pr-lifecycle-supervisor"
   skm-source-integrity: "sha256:904aea71031d1930ccd1e0955057e66992260df4b2e17cbebe7114230d3de5ac"
-  workspace-toolkit-version: "0.19.0"
+  workspace-toolkit-version: "0.20.0"
   workspace-docs-compatibility: "11.x"
   minimum-skm-version: "0.7.0"
   skm-adapter-compatibility: "2.x"
-  skm-dependencies: "workspace/review-changes@0.8.1, workspace/review-security@0.9.1, workspace/implement-spec@0.7.1, workspace/monitor-ci@0.7.1, workspace/fix-ci@0.6.1, workspace/fix-bug@0.6.1, workspace/address-review-feedback@0.6.1, workspace/coordinate-multi-agent-development@0.3.1"
+  skm-dependencies: "workspace/review-changes@0.8.2, workspace/review-security@0.9.2, workspace/implement-spec@0.7.2, workspace/monitor-ci@0.7.2, workspace/fix-ci@0.6.2, workspace/fix-bug@0.6.2, workspace/address-review-feedback@0.6.2, workspace/coordinate-multi-agent-development@0.3.2"
 ---
 
 # PR Lifecycle Supervisor
