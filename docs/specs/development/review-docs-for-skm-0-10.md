@@ -60,9 +60,22 @@ Checked on 2026-12-27 with `origin/main` at `a04debe` and `origin/develop` at
   `a6936dfd272c3a01b4ca9471d40cf778bd5ea175523d3150ef7989eb45731e6f`. The
   `skm-cli.txt` artifact of the [run linked in #97](https://github.com/skills-yaml/registry/actions/runs/49657424464) and a fresh capture
   from the verified binary are byte-identical.
-- The documented sequences were run with that binary in an isolated `HOME`.
+- The README and `workspace.md` bundle sequences were run with that binary, each
+  from its own empty `HOME` and new project: `skm init --non-interactive`, the
+  four documented commands, then `skm check`. Every command exited 0. The site
+  `build_catalog.py` sequence in section 6 passed the same way. These runs used
+  the machine's SSH access to GitHub: skm clones the default registry from
+  `git@github.com:skills-yaml/registry.git`, and with SSH disabled
+  `skm cache refresh default` exits 1.
   Behavior the help text does not show:
   - `skm add` writes `skills.yaml` only; `skm install` links.
+  - `skm add --dry-run` reads only the local cache and fails if the registry is
+    not cached. `skm cache refresh default` fixes it.
+  - `skm add --yes` fetches what it needs but does not keep it in the cache, so a
+    later `--dry-run` still fails.
+  - `skm install --yes` fetches the registry itself. `skm install --dry-run`
+    fails on an empty cache.
+  - `skm add` needs a `skills.yaml`; `skm cache refresh` does not.
   - A bundle is one `kind: bundle` entry. An exact bundle version is rejected
     because this registry publishes no `bundle_versions`.
   - `skm skill use` needs the `v` prefix and rejects `default`. `skills.yaml`
@@ -130,7 +143,8 @@ are regenerated on deploy and need no hand edits.
 | 258 | `These are the commands in skm 0.7.0.` | `These are the commands in skm 0.10.0.` |
 | 261 | `Add <code>--json</code> to <code>install</code>, <code>search</code>, <code>versions</code> or a bundle add when` | `Add <code>--json</code> to <code>install</code>, <code>search</code>, <code>add</code> or <code>skill versions</code> when` |
 | 271 | `Adds one skill to the manifest and links it.` | `Adds one skill to the manifest. Run <code>skm install</code> afterwards to link it.` |
-| 272 | `Adds every skill in a published bundle, each pinned to an exact version, as one change that is rolled back if any part fails. <code>--dry-run</code> shows what would change, and <code>--yes</code> applies it.` | `Adds a published bundle to the manifest as one entry. Run <code>skm install</code> afterwards to link its skills and record their exact versions in the lockfile. <code>--dry-run</code> shows what would change, and <code>--yes</code> applies it without asking.` |
+| 272 | `Adds every skill in a published bundle, each pinned to an exact version, as one change that is rolled back if any part fails. <code>--dry-run</code> shows what would change, and <code>--yes</code> applies it.` | `Adds a published bundle to the manifest as one entry. Run <code>skm install</code> afterwards to link its skills and record their exact versions in the lockfile. <code>--dry-run</code> shows what would change and needs a cached registry, so run <code>skm cache refresh</code> first. <code>--yes</code> applies it without asking.` |
+| 283 | `<code>--dry-run</code> shows every write first` | `<code>--dry-run</code> shows every write first, once <code>skm cache refresh</code> has fetched the registry` |
 | 286 | `<code>skm update</code></th><td>Updates the <code>skm</code> binary itself. <code>--check</code> only reports whether a new release is available, and <code>--channel prod\|development</code> switches release channel.` | `<code>skm self check</code>, <code>skm self upgrade</code></th><td>Checks for a newer <code>skm</code> binary, or installs it. <code>--channel prod\|development</code> selects the release channel.` |
 | 296 | `<code>skm versions &lt;skill&gt;</code>` | `<code>skm skill versions &lt;skill&gt;</code>` |
 | 297 | `<code>skm use &lt;skill&gt;@&lt;version&gt;</code></th><td>Switches a skill to a specific version and re-links it.` | `<code>skm skill use &lt;skill&gt;@v&lt;version&gt;</code></th><td>Switches a skill to a specific version and re-links it. Run <code>skm install</code> afterwards if its dependencies changed.` |
@@ -146,8 +160,8 @@ In line 286 the `\|` is an escaped `|` for this table; write a plain `|`.
 | 179 | `Install it with <code>skm add skills-yaml/skill-reviewer --source default</code>.` | `Add it with <code>skm add skills-yaml/skill-reviewer --registry default</code>, then run <code>skm install</code>.` |
 | 262 | `skm add &lt;namespace&gt;/release-notes --source default` | `skm add &lt;namespace&gt;/release-notes --registry default` |
 | 265 | `skm 0.7.0 supports sixteen agents.` | `skm 0.10.0 supports sixteen agents.` |
-| 382 | `With skm 0.7.0 or later, preview the bundle first, and then add it to the project:` | `With skm 0.10.0, preview the bundle first, then add it to the project and install it:` |
-| 385-386 | `skm add skills-yaml/authoring-toolkit --source default --kind bundle --dry-run` and the same command with `--yes` | the same two commands with `--registry default`, followed by a third line `skm install --yes` |
+| 382 | `With skm 0.7.0 or later, preview the bundle first, and then add it to the project:` | `These commands were checked with skm 0.10.0. In a project with a <code>skills.yaml</code>, refresh the registry cache, preview the bundle, add it, and then install it. The preview reads only the local cache:` |
+| 385-386 | `skm add skills-yaml/authoring-toolkit --source default --kind bundle --dry-run` and the same command with `--yes` | four lines, in this order: `skm cache refresh default`, `skm add skills-yaml/authoring-toolkit --registry default --kind bundle --dry-run`, `skm add skills-yaml/authoring-toolkit --registry default --kind bundle --yes`, `skm install --yes` |
 | 388-391 | the paragraph `The second command is equivalent to the following command:` and the `<div class="code">` block with `skm bundle add` | delete |
 | 393 | `Adding a bundle writes each of its skills into <code>skills.yaml</code> as a separate entry, pinned to an exact version. From then on, those entries behave like any others, so <code>skm install</code>, <code>skm check</code> and version changes all work as usual.` | `Adding a bundle writes one entry with <code>kind: bundle</code> into <code>skills.yaml</code>. <code>skm install</code> then links each member skill and records its exact version in <code>skills.lock.yaml</code>.` |
 | 396 | `skm does not remember that the entries came from a bundle, so it will not update them automatically if the bundle changes later.` | `The bundle entry follows the registry, so its members can change. <code>skm cache refresh</code> followed by <code>skm install</code> picks up the current ones. To stay on an exact version of a skill, add that skill on its own and pin it.` |
@@ -157,8 +171,9 @@ In line 286 the `\|` is an escaped `|` for this table; write a plain `|`.
 | Line | Current text | Replacement |
 | --- | --- | --- |
 | 296 | `scope, each pinned to an exact version: ` | `scope: ` |
-| 399 | `Adding a metapackage requires skm 0.7.0 or later.` | `These commands were checked with skm 0.10.0.` |
-| after 410 | none | a third `<li class="step">` with `<h4>Install the skills</h4>`, `<p>This command links the skills into your agents:</p>` and `<p class="entry-add"><code>skm install</code><button class="copy" type="button" data-copy="skm install">Copy</button></p>` |
+| 399 | `Adding a metapackage requires skm 0.7.0 or later.` | `These commands were checked with skm 0.10.0. Run them in a project that has a <code>skills.yaml</code>.` |
+| after 400 | none | a first `<li class="step">` with `<h4>Refresh the registry cache</h4>`, `<p>The preview reads only the local cache, so fetch the registry first:</p>` and `<p class="entry-add"><code>skm cache refresh</code><button class="copy" type="button" data-copy="skm cache refresh">Copy</button></p>` |
+| after 410 | none | a fourth `<li class="step">` with `<h4>Install the skills</h4>`, `<p>This command links the skills into your agents:</p>` and `<p class="entry-add"><code>skm install</code><button class="copy" type="button" data-copy="skm install">Copy</button></p>` |
 | 414 | `skm writes each skill into <code>skills.yaml</code> as its own entry, pinned to the version listed below.` | `skm writes the metapackage into <code>skills.yaml</code> as one entry. <code>skm install</code> records the exact version of each skill in <code>skills.lock.yaml</code>.` |
 
 ## 7. Handoff: Workspace Packager
@@ -172,12 +187,14 @@ publication overwrites the edit unless `render_namespace_docs` changes too
 
 ```diff
 -            "To add every package at once, use the `workspace/all-workspace-skills` bundle:",
-+            "To add every package at once, use the `workspace/all-workspace-skills` bundle",
++            "To add every package at once, use the `workspace/all-workspace-skills` bundle.",
++            "Refresh the registry cache first, because the preview reads only the local cache",
 +            "(`skm add --registry` needs SKM 0.9.0 or later):",
              "",
              "```sh",
 -            "skm add workspace/all-workspace-skills --source default --kind bundle --dry-run",
 -            "skm add workspace/all-workspace-skills --source default --kind bundle --yes",
++            "skm cache refresh default",
 +            "skm add workspace/all-workspace-skills --registry default --kind bundle --dry-run",
 +            "skm add workspace/all-workspace-skills --registry default --kind bundle --yes",
 +            "skm install --yes",
@@ -200,6 +217,7 @@ publication overwrites the edit unless `render_namespace_docs` changes too
 - Check of every documented skm command and flag against the snapshot
 - Comparison of `docs/namespaces/workspace.md` and the README with
   `skills/workspace/manifest.yaml` on `origin/main`
+- Run the README and `workspace.md` sequences from an empty `HOME`
 - Relative link check and `git diff --check`
 
 ## 9. Risks

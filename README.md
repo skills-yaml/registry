@@ -66,11 +66,16 @@ Schema-2 namespace manifests can publish named bundles, which are groups
 of skills that are offered together. Two bundles are published today:
 `workspace/all-workspace-skills`, which contains every current Workspace
 package, and `skills-yaml/authoring-toolkit`, which contains `skill-creator` and
-`skill-reviewer`. A bundle installs no extra skill of its own. Preview a bundle,
-add it to your project, and then install it. These commands were checked with
-SKM 0.10.0; `skm add --registry` needs SKM 0.9.0 or later:
+`skill-reviewer`. A bundle installs no extra skill of its own.
+
+In a project that has a `skills.yaml` (`skm init` creates one), refresh the
+registry cache, preview the bundle, add it, and then install it. The preview
+reads only the local cache, so it fails if the registry has never been fetched.
+These commands were checked with SKM 0.10.0; `skm add --registry` needs SKM
+0.9.0 or later:
 
 ```sh
+skm cache refresh default
 skm add skills-yaml/authoring-toolkit --registry default --kind bundle --dry-run
 skm add skills-yaml/authoring-toolkit --registry default --kind bundle --yes
 skm install --yes

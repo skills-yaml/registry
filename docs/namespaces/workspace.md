@@ -68,10 +68,12 @@ skills:
 | `workspace/wk-spec` | `0.5.2` | `workspace/write-spec@0.8.2` |
 | `workspace/write-spec` | `0.8.2` | `workspace/design-domain-model@0.3.2` |
 
-To add every package at once, use the `workspace/all-workspace-skills` bundle
+To add every package at once, use the `workspace/all-workspace-skills` bundle.
+Refresh the registry cache first, because the preview reads only the local cache
 (`skm add --registry` needs SKM 0.9.0 or later):
 
 ```sh
+skm cache refresh default
 skm add workspace/all-workspace-skills --registry default --kind bundle --dry-run
 skm add workspace/all-workspace-skills --registry default --kind bundle --yes
 skm install --yes
