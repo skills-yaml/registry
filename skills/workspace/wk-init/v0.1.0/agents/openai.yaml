@@ -1,0 +1,6 @@
+interface:
+  display_name: "wk.init"
+  short_description: "Initialize a Workspace repository and architecture"
+  default_prompt: "Use $wk-init to initialize this repository's Workspace structure and interview the user to define its architecture, stack, tools, storage, secrets, infrastructure, CI/CD, and project structure."
+policy:
+  allow_implicit_invocation: false
