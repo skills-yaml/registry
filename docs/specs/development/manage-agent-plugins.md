@@ -11,8 +11,10 @@ request ("add also to the registry the management of plugins"). This request
 also settles the hosting question in both companion specs: the registry hosts
 the plugins. S2-T0 resolved Q1–Q4 through isolated native probes and the
 specified defaults. Registry validation, generation, release tagging, and
-documentation are implemented. Integration, production release, and live
-acceptance evidence are pending.
+documentation were integrated into `develop` through #98 and released through
+`main` in #99 (§8). No plugin package has been released. The hardening rules
+H1–H4 (§3) are neither integrated nor released, the tag ruleset is not
+configured, and the live evidence for A7–A9 is pending.
 
 ## Companion Specifications
 
@@ -112,6 +114,10 @@ Naming and version rules:
 - `<plugin-id>` follows `NAME_PATTERN` and is at most 64 characters.
 - Every manifest that is present declares `name` equal to `<plugin-id>` and
   `version` equal to the directory's semver.
+- A plugin ID is unique across all namespaces (H1). Both marketplaces name an
+  entry by its plugin ID alone, so `<plugin-id>@skills-yaml` would otherwise be
+  ambiguous. The generator refuses to write such a catalog, and the validator
+  reports both coordinates.
 - The existing `MAX_PACKAGE_FILES` and `MAX_PACKAGE_BYTES` limits apply per
   plugin version.
 - Symlinks inside a version directory are rejected, as they already are for
@@ -165,11 +171,18 @@ Anything not allowed below fails validation:
     The CI workflow stays read-only.
   - Reruns are idempotent: an existing tag on the expected commit is a no-op,
     and a tag on any other commit fails the run.
+  - A failure for one tag does not stop the others (H4). The run processes
+    every version, reports every error and then fails. A protected tag cannot
+    be moved, so stopping early would block all later tags permanently.
   - A manual dispatch backfills missed tags onto the commit that added each
     version, never onto the current head.
 - An administrator sets up a repository ruleset before the first release. It
   lets the workflow create `plugin/**` tags and blocks updating or deleting
-  them for everyone, including the workflow.
+  them for everyone, including the workflow. The ruleset targets tags with the
+  pattern `refs/tags/plugin/**/*`, has only the `update` and `deletion` rules,
+  and has an empty bypass list. In ruleset patterns `*` does not cross `/`, so
+  a bare `plugin/**` must not be relied on for these multi-segment tags. A
+  `creation` rule would block the workflow and is left out on purpose.
 - A tag and its commit SHA form the pin for one exact version. A verified
   pinned install can use the tag of an older version after the marketplace
   entry has moved on. Keep the slash-separated tag format (Q4).
@@ -214,6 +227,10 @@ This requires changes:
 - In the registry, the allowed-key set in `validate_registry.py`
   (`allowed = {...}`) and `AUTHOR_KEYS` in `generate_manifests.py`.
 - A new check that each `plugins` value equals the plugin's `latest` target.
+- A namespace manifest that exists lists every current plugin of that
+  namespace, including in `workspace` (H2). The `plugins` map stays optional
+  only for a namespace without plugins, and a namespace without a manifest
+  still needs none.
 - A namespace may contain only plugins. The current "must not exist without
   namespace packages" rule in `validate_namespace_manifest` is relaxed to
   "without namespace packages or plugins".
@@ -233,6 +250,13 @@ Plugin coordinates use the form `plugin:<namespace>/<plugin-id>@<version>`.
 The validator uses plugin coordinates to check that the corresponding exact
 directories have been removed from the tree. The immutability check covers
 both `skills/` and `plugins/`. `WITHDRAWN.yaml` stays at `schema_version: 1`.
+
+Ledger entries are permanent (H3). The validator reads the ledger from the
+base ref and fails when a coordinate recorded there is missing from the current
+ledger. Without this check, a withdrawn version could be published again with
+different content while its old tag still pointed at the old bytes. A base ref
+without a ledger is accepted. A base ledger that cannot be read or parsed fails
+validation.
 
 Withdrawals cascade. Withdrawing a skill version requires withdrawing, in the
 same change, every plugin version that embeds it. Otherwise the withdrawn
@@ -324,7 +348,20 @@ against `origin/main` and passed all 82 tests.
 
 ## 8. Integration And Release
 
-Integration into `develop` and release through `main` are pending.
+| Event | Evidence |
+| --- | --- |
+| Spec integrated into `develop` | #96, merged 2026-12-17T10:38:02Z as `cdd1747cc2c8fca71c5d692b7c47d881f0be3770`. Registry CI passed on the pull request (run 49499755918) and on `develop` (run 50033403548). |
+| Registry tooling integrated into `develop` | #98, merged 2026-12-17T17:32:55Z as `5cde6c9320a0f2587792e25682d63f50cb081e7c`. Registry CI passed on the pull request (run 50071884533) and on `develop` (run 50115080242). |
+| Registry tooling released through `main` | #99, merged 2026-12-27T21:29:26Z as `020e0e7a557ca9e9af19cf8a637945e27f9d2eee`. Registry CI passed on the pull request (run 52174150272) and on `main` (run 52174277513). Tag Plugin Releases passed with nothing to tag (run 52174277455). |
+
+GitHub holds no review of #96, #98 or #99.
+
+Pending:
+
+- Integration and release of the hardening rules H1–H4.
+- The tag-protection ruleset, which is not configured.
+- The first plugin release, and with it live evidence for A7, A8 and A9. No
+  `plugins/` directory exists on `main`, so no plugin has been released.
 
 The spec moves to `done` only after it is merged to `develop` and then
 released through `main`, with both events recorded with commit SHAs and CI
