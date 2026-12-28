@@ -2,16 +2,16 @@
 name: wk-deliver
 description: Deliver an approved specification or release already tested work through the repository's established workflow. Use for end-to-end delivery, release, promotion or resumption; preserve the requested scope and existing pipeline.
 metadata:
-  skm-version: "0.6.2"
+  skm-version: "0.6.3"
   skm-source-repository: "https://github.com/skills-yaml/workspace.git"
-  skm-source-revision: "e6ebe4df5166c3b7f414c810a713094a99cab574"
+  skm-source-revision: "7166112bfa2479bf8897d2137564e88cc3879068"
   skm-source-path: "workspace/instructions/skills/wk-deliver"
   skm-source-integrity: "sha256:ca8badaee2327647d5adf8c0adb3ccbc3e01c68c52cd01d22487bd4fa16a765f"
-  workspace-toolkit-version: "0.20.0"
+  workspace-toolkit-version: "0.21.0"
   workspace-docs-compatibility: "11.x"
-  minimum-skm-version: "0.7.0"
+  minimum-skm-version: "0.10.0"
   skm-adapter-compatibility: "2.x"
-  skm-dependencies: "workspace/write-spec@0.8.2, workspace/plan-implementation@0.7.2, workspace/implement-spec@0.7.2, workspace/review-changes@0.8.2, workspace/review-security@0.9.2, workspace/monitor-ci@0.7.2, workspace/fix-ci@0.6.2, workspace/address-review-feedback@0.6.2, workspace/coordinate-multi-agent-development@0.3.2"
+  skm-dependencies: "workspace/write-spec@0.8.3, workspace/plan-implementation@0.7.3, workspace/implement-spec@0.7.3, workspace/review-changes@0.8.3, workspace/review-security@0.9.3, workspace/monitor-ci@0.7.3, workspace/fix-ci@0.6.3, workspace/address-review-feedback@0.6.3, workspace/coordinate-multi-agent-development@0.3.3"
 ---
 
 # wk.deliver

@@ -2,14 +2,14 @@
 name: report-repository-status
 description: Report repo status, project status or spec status, including local changes, worktrees, local/remote branches and per-spec lifecycle status. Recommend merge, discard candidate or keep/finish from evidence in one fixed report template shared by every agent; reporting stays read-only.
 metadata:
-  skm-version: "0.3.2"
+  skm-version: "0.3.3"
   skm-source-repository: "https://github.com/skills-yaml/workspace.git"
-  skm-source-revision: "e6ebe4df5166c3b7f414c810a713094a99cab574"
+  skm-source-revision: "7166112bfa2479bf8897d2137564e88cc3879068"
   skm-source-path: "workspace/instructions/skills/report-repository-status"
   skm-source-integrity: "sha256:f099947db4e9670921a73ecf5f5f6b4c91c0cc647060d28676632165f4fc9db2"
-  workspace-toolkit-version: "0.20.0"
+  workspace-toolkit-version: "0.21.0"
   workspace-docs-compatibility: "11.x"
-  minimum-skm-version: "0.7.0"
+  minimum-skm-version: "0.10.0"
   skm-adapter-compatibility: "2.x"
 ---
 

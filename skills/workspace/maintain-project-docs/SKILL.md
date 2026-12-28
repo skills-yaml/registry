@@ -2,14 +2,14 @@
 name: maintain-project-docs
 description: Create, update, reconcile, or review human-facing project documentation within repository-declared documentation roots. Use when project reference, architecture, operational, onboarding, or work documentation must reflect current repository behavior without changing governed agent instructions.
 metadata:
-  skm-version: "0.4.2"
+  skm-version: "0.4.3"
   skm-source-repository: "https://github.com/skills-yaml/workspace.git"
-  skm-source-revision: "e6ebe4df5166c3b7f414c810a713094a99cab574"
+  skm-source-revision: "7166112bfa2479bf8897d2137564e88cc3879068"
   skm-source-path: "workspace/instructions/skills/maintain-project-docs"
   skm-source-integrity: "sha256:141f41da6532bcad9c7d4711d7b468602fd7c534c8f90d3dfa024cb4b93b5143"
-  workspace-toolkit-version: "0.20.0"
+  workspace-toolkit-version: "0.21.0"
   workspace-docs-compatibility: "11.x"
-  minimum-skm-version: "0.7.0"
+  minimum-skm-version: "0.10.0"
   skm-adapter-compatibility: "2.x"
 ---
 

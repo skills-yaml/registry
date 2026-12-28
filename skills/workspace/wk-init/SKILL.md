@@ -2,16 +2,16 @@
 name: wk-init
 description: Run the wk.init lifecycle facade to initialize a repository's Workspace structure and define its architecture, technology stack, tools, storage, secrets, infrastructure, CI/CD, and project structure. Invoke explicitly when the user requests workspace init or fresh adoption.
 metadata:
-  skm-version: "0.1.0"
+  skm-version: "0.1.1"
   skm-source-repository: "https://github.com/skills-yaml/workspace.git"
-  skm-source-revision: "e6ebe4df5166c3b7f414c810a713094a99cab574"
+  skm-source-revision: "7166112bfa2479bf8897d2137564e88cc3879068"
   skm-source-path: "workspace/instructions/skills/wk-init"
   skm-source-integrity: "sha256:b392f71024a37f85770dea732d188e506d4cf9ffe1ac8f18f9979b66b2f605ef"
-  workspace-toolkit-version: "0.20.0"
+  workspace-toolkit-version: "0.21.0"
   workspace-docs-compatibility: "11.x"
-  minimum-skm-version: "0.7.0"
+  minimum-skm-version: "0.10.0"
   skm-adapter-compatibility: "2.x"
-  skm-dependencies: "workspace/adopt-workspace-structure@0.15.0"
+  skm-dependencies: "workspace/adopt-workspace-structure@0.15.1"
 ---
 
 # wk.init

@@ -2,14 +2,14 @@
 name: adopt-workspace-structure
 description: Adopt, initialize (init), upgrade, repair, or assess workspace documentation with guided architecture and technology stack decisions. Use for workspace init, fresh adoption, version migration, conformance repair, or adoption planning; interview the user to define architecture, tools, and stack and turn agreed deferred improvements into actionable specs.
 metadata:
-  skm-version: "0.15.0"
+  skm-version: "0.15.1"
   skm-source-repository: "https://github.com/skills-yaml/workspace.git"
-  skm-source-revision: "e6ebe4df5166c3b7f414c810a713094a99cab574"
+  skm-source-revision: "7166112bfa2479bf8897d2137564e88cc3879068"
   skm-source-path: "workspace/instructions/skills/adopt-workspace-structure"
   skm-source-integrity: "sha256:0be83752c99df5c45a7686c534747d4e0d832649a2a42c024d892e976c1a7820"
-  workspace-toolkit-version: "0.20.0"
+  workspace-toolkit-version: "0.21.0"
   workspace-docs-compatibility: "11.x"
-  minimum-skm-version: "0.7.0"
+  minimum-skm-version: "0.10.0"
   skm-adapter-compatibility: "2.x"
 ---
 
