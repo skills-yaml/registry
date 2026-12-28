@@ -13,18 +13,19 @@ the plugins. S2-T0 resolved Q1–Q4 through isolated native probes and the
 specified defaults. Registry validation, generation, release tagging, and
 documentation were integrated into `develop` through #98 and released through
 `main` in #99 (§8). The hardening rules H1–H4 (§3) were released in #106, and
-the tag ruleset is active. No plugin package has been released, and the live
-evidence for A7–A9 is pending.
+the tag ruleset is active. Bundle attachment rules were integrated into
+`develop` in #108 and await release. No plugin package has been released, and
+the live evidence for A7–A9 is pending.
 
 ## Companion Specifications
 
 This specification is the registry part of one coordinated change:
 
 - Workspace: "Multi-Agent Plugin Distribution for the Workspace Toolkit"
-  (`workspace/specs/backlog/developer-tooling/agent_plugin_distribution.md`),
+  (`workspace/specs/development/developer-tooling/agent_plugin_distribution.md`),
   which generates the toolkit plugin and publishes it here.
 - SKM: "Agent Plugin Installation"
-  (`workspace/specs/backlog/agents/agent-plugin-support.md`), which installs
+  (`workspace/specs/development/agents/agent-plugin-support.md`), which installs
   plugins from this registry through each agent's native CLI.
 
 All three must agree on:
@@ -371,11 +372,13 @@ against `origin/main` (`a04debe`) and passed all 90 tests.
 | Hardening rules H1–H4 integrated into `develop` | #103, merged 2026-12-27T22:59:10Z as `67b9d00b005d7bc50decfc04b7f58a8e253d0ec4`. Registry CI passed on the pull request (run 52184634804) and on `develop` at `f3e94a9` (run 52184819381). |
 | Hardening rules H1–H4 released through `main` | #106, merged 2026-12-28T13:05:48Z as `0b3142f0150e010e35518e029e6fca1a2895d285`. Registry CI passed on the pull request (run 52295354160) and on `main` (run 52301095670). Tag Plugin Releases passed with nothing to tag (run 52301095713). |
 | Tag protection configured | On 2026-12-28, ruleset 30702315 "Protect plugin release tags" became active for `refs/tags/plugin/**/*`. It refuses updates and deletions and has no bypass actors. |
+| Bundle attachment amendments integrated into `develop` | #108, merged 2026-12-28T23:09:27Z as `1555b193e7c9e072d783b74d3a2831c925a188e5`. Registry CI passed on the pull request (run 52405266433) and on `develop` (run 52405605974). See [bundle releases](bundle-attached-plugin-releases.md#implementation-status). |
 
-GitHub holds no review of #96, #98, #99, #103 or #106.
+GitHub holds no review of #96, #98, #99, #103, #106 or #108.
 
 Pending:
 
+- Release of the #108 amendments through `main`.
 - The first plugin release, and with it live evidence for A7, A8 and A9. No
   `plugins/` directory exists on `main`, so no plugin has been released.
 

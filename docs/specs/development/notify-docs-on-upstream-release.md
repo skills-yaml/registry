@@ -41,7 +41,8 @@ were both released without any documentation follow-up.
 `scripts/upstream_release.py`:
 
 - **skm.** Runs on a `skm-released` `repository_dispatch` sent by skm's
-  release workflow after a production release, hourly as a fallback, and on
+  release workflow after a production release, on an hourly schedule as a
+  fallback (GitHub runs it less often, see §5), and on
   manual dispatch. The payload is only a wake-up: the job reads
   `skm-release.json` from `prod-latest`, requires `channel: prod`, verifies the
   Linux archive's SHA-256 and the binary's `--version`, and skips if an issue
@@ -62,7 +63,7 @@ were both released without any documentation follow-up.
 
 The job uses only the workflow's own token with `issues: write`. skm needs the
 `workspace-registry-publisher` GitHub App credentials to send the dispatch;
-without them the hourly fallback still opens the issue.
+without them the scheduled fallback still opens the issue.
 
 ## 4. Verification and Acceptance Criteria
 
@@ -96,10 +97,25 @@ The spec stays in `development` until skills-yaml/skm PR #67, merged into skm
 `development` at `a8ad8d7`, sends its first `skm-released` dispatch from a
 production release. That also needs the App credentials in skills-yaml/skm.
 
+As of 2026-12-28 that has not happened. skills-yaml/skm has no
+`REGISTRY_APP_CLIENT_ID` variable, so its notification job was skipped for the
+0.10.0 production release (run 46916733394), and this workflow has no
+`repository_dispatch` run.
+
+The fallback works but is slow. The schedule asks for an hourly run, while the
+40 scheduled runs from 2026-12-18 to 2026-12-28 were about 3 to 11 hours apart.
+skm 0.10.0 was published on 2026-12-15 at 09:11 UTC, and scheduled run
+49657424464 opened #97 at 21:57 UTC, almost 13 hours later.
+
+Open decision for the owner: add the App credentials to skills-yaml/skm, or
+accept the scheduled check and drop the dispatch criterion. Either one lets this
+spec close.
+
 ## 6. Risks and Mitigations
 
 - *Risk*: The dispatch from skm is never configured or fails.
-  *Mitigation*: The hourly poll opens the same issue within an hour.
+  *Mitigation*: The scheduled check opens the same issue, usually within half
+  a day (§5).
 - *Risk*: The snapshot is not refreshed, so later diffs include changes that
   were already reviewed.
   *Mitigation*: The issue checklist includes refreshing it, and the snapshot
