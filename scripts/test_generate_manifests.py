@@ -12,6 +12,8 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import generate_manifests  # noqa: E402
@@ -56,6 +58,27 @@ class GenerateManifestsTests(unittest.TestCase):
         with redirect_stdout(out), redirect_stderr(err):
             code = generate_manifests.main(["--root", str(self.root), *args])
         return code, out.getvalue() + err.getvalue()
+
+    def test_preserves_authored_history_and_rejects_duplicate_keys(self) -> None:
+        self.package("tools", "alpha")
+        path = self.manifest("tools")
+        history = {
+            "bundle_versions": {"pair": {"1.0.0": {"alpha": "1.0.0"}}},
+            "bundle_plugins": {"pair": {"1.0.0": {"id": "tools", "enhancements": ["agents"]}}},
+        }
+        original = "bundles: {pair: {packages: [alpha]}}\n" + yaml.safe_dump(history)
+        path.write_text(original)
+        self.assertEqual(self.run_generator()[0], 0)
+        generated = yaml.safe_load(path.read_text())
+        for key in history:
+            self.assertEqual(generated[key], history[key])
+        self.assertEqual(self.run_generator("--check")[0], 0)
+        duplicate = original + "      alpha: 1.0.0\n"
+        path.write_text(duplicate)
+        code, message = self.run_generator()
+        self.assertNotEqual(code, 0)
+        self.assertIn("duplicate YAML key", message)
+        self.assertEqual(path.read_text(), duplicate)
 
     def test_fills_packages_from_latest_aliases(self) -> None:
         self.package("tools", "beta", "0.2.0")

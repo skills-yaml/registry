@@ -152,6 +152,23 @@ current Workspace package IDs; it is not an installable synthetic skill. Adding
 a package to the bundle requires a new generated Workspace release, while
 already published exact package directories remain immutable.
 
+### Bundle history
+
+Use exact numeric `MAJOR.MINOR.PATCH` releases and member pins. Every package
+in a namespace with history must have a numeric current version. The greatest
+release for each versioned bundle must reproduce its current membership and
+package versions. Published history is immutable against production main.
+After initial publication, append only greater versions. Attach a plugin at
+release time or publish a new release to add plugin support.
+
+An attachment inherits the bundle release version. Its embedded skills must
+match every member pin, including namespace, file content and executable modes.
+Keep historical entries when withdrawing a skill or plugin. Withdrawals use
+the current ledger even for historical pins. Replace a withdrawn current
+member with a new bundle release. A newer link-only release or withdrawal
+can leave an older plugin as `latest` without granting the current bundle
+plugin support.
+
 ### Version Aliases
 
 The following aliases are **symlinks** in the skill directory:

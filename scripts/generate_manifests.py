@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regenerate namespace manifests and marketplaces from the package folders.
 
-An author writes only the `bundles` section of `skills/<namespace>/manifest.yaml`.
+An author writes bundles and optional release history in `skills/<namespace>/manifest.yaml`.
 This script fills in `schema_version`, `namespace`, `packages` and `plugins`
 from the package folders. Marketplaces list the current plugin version in
 every namespace.
@@ -23,6 +23,7 @@ import re
 import stat
 import sys
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -36,13 +37,38 @@ SEMVER_PATTERN = re.compile(
 )
 VERSION_DIR_PATTERN = re.compile(r"v(" + SEMVER_PATTERN.pattern + r")")
 GENERATED_ELSEWHERE = {"workspace"}
-AUTHOR_KEYS = {"schema_version", "namespace", "packages", "bundles", "plugins"}
+HISTORY_KEYS = ("bundle_versions", "bundle_plugins")
+AUTHOR_KEYS = {*HISTORY_KEYS, "schema_version", "namespace", "packages", "bundles", "plugins"}
 CLAUDE_MARKETPLACE = Path(".claude-plugin/marketplace.json")
 CODEX_MARKETPLACE = Path(".agents/plugins/marketplace.json")
 MARKETPLACE_PATHS = (CLAUDE_MARKETPLACE, CODEX_MARKETPLACE)
 HEADER = (
     "# The packages section is generated from the package folders by\n"
-    "# `task manifest`. Edit only the bundles section, then run it again.\n"
+    "# `task manifest`. Edit bundles and optional history, then run it again.\n"
+)
+
+
+class UniqueKeyLoader(yaml.SafeLoader):
+    """Safe YAML loader that rejects ambiguous duplicate mapping keys."""
+
+
+def _construct_mapping(loader: UniqueKeyLoader, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
+    mapping: dict[Any, Any] = {}
+    for key_node, value_node in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        try:
+            duplicate = key in mapping
+        except TypeError as error:
+            raise ValueError("YAML mapping keys must be scalar") from error
+        if duplicate:
+            raise ValueError(f"duplicate YAML key: {key}")
+        mapping[key] = loader.construct_object(value_node, deep=deep)
+    return mapping
+
+
+UniqueKeyLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG,
+    _construct_mapping,
 )
 
 
@@ -132,10 +158,10 @@ def read_marketplace(root: Path, relative: Path) -> bytes | None:
     return path.read_bytes()
 
 
-def read_bundles(manifest: Path) -> dict[str, list[str]]:
+def read_authored(manifest: Path) -> tuple[dict[str, list[str]], dict[str, Any]]:
     try:
-        document = yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}
-    except yaml.YAMLError as error:
+        document = yaml.load(manifest.read_text(encoding="utf-8"), Loader=UniqueKeyLoader) or {}
+    except (yaml.YAMLError, ValueError) as error:
         raise ManifestError(f"{manifest}: invalid YAML: {error}") from error
     if not isinstance(document, dict):
         raise ManifestError(f"{manifest}: must be a mapping")
@@ -153,7 +179,7 @@ def read_bundles(manifest: Path) -> dict[str, list[str]]:
         if not isinstance(members, list) or not members or not all(isinstance(m, str) for m in members):
             raise ManifestError(f"{manifest}: bundle {bundle_id} needs a non-empty packages list")
         result[bundle_id] = members
-    return result
+    return result, {key: document[key] for key in HISTORY_KEYS if key in document}
 
 
 def render(
@@ -181,14 +207,15 @@ def generate(namespace_dir: Path, plugins: dict[str, str]) -> str | None:
     packages = current_packages(namespace_dir)
     if not packages and not plugins:
         raise ManifestError(f"{manifest}: namespace has no packages or plugins, so it must not have a manifest")
-    bundles = read_bundles(manifest)
+    bundles, history = read_authored(manifest)
     for bundle_id, members in bundles.items():
         missing = sorted(set(members) - set(packages))
         if missing:
             raise ManifestError(
                 f"{manifest}: bundle {bundle_id} names packages that are not published: {', '.join(missing)}"
             )
-    return render(namespace_dir.name, packages, bundles, plugins)
+    text = render(namespace_dir.name, packages, bundles, plugins)
+    return text + (yaml.safe_dump(history, sort_keys=False) if history else "")
 
 
 def main(argv: list[str] | None = None) -> int:

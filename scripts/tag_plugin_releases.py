@@ -52,6 +52,8 @@ def tag_release(tag: str, commit: str) -> None:
         return
 
     exists.check_returncode()
+    if git("cat-file", "-t", ref).strip() != "tag":
+        raise ValueError("expected an annotated release tag")
     actual = git("rev-parse", "--verify", f"{ref}^{{commit}}").strip()
     if actual != commit:
         raise ValueError(f"expected commit {commit}, found {actual}")

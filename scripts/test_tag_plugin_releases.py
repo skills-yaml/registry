@@ -85,6 +85,16 @@ class TagPluginReleasesTests(unittest.TestCase):
         self.assertEqual(second.stdout, "")
         self.assertEqual(self.remote_ref(TAG_REF), original_tag)
 
+    def test_rejects_lightweight_tag_even_at_correct_commit(self) -> None:
+        self.add_version("2.0.0")
+        release = self.commit("New release")
+        self.git("tag", TAG, release)
+        self.git("push", "origin", TAG_REF)
+        result = self.tag_releases()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("annotated release tag", result.stderr)
+        self.assertEqual(self.remote_ref(TAG_REF), release)
+
     def test_mismatched_tag_stays_at_original_commit(self) -> None:
         before = self.commit("Before release")
         self.add_version("2.0.0")
