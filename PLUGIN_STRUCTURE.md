@@ -22,7 +22,7 @@ Only regular files and real directories are allowed inside a version.
 
 The version root requires `plugin.json` and `README.md`. The optional entries
 are `LICENSE`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`,
-`gemini-extension.json`, `skills/`, and `agents/`. Each vendor manifest
+`gemini-extension.json`, `skills/`, `agents/`, and `com.github.copilot/agents/`. Each vendor manifest
 directory contains only its `plugin.json`.
 
 Every manifest must be a JSON object with unique keys. Its `name` must match
@@ -40,6 +40,15 @@ Files under `agents/` must be Markdown (`.md`) with YAML frontmatter or YAML
 mappings (`.yaml` or `.yml`). Their frontmatter or mapping may contain only
 `name`, `description`, `model`, `tools`, and `skills`. Executable files are
 allowed only inside embedded skills.
+
+Each manifest path must exist under its corresponding area, relative to
+the plugin root. Use `skills` in the Codex manifest. Omit `$schema`.
+
+The Copilot overlay permits only direct, non-executable Markdown files in
+`com.github.copilot/agents/` with the same frontmatter keys as `agents/`.
+For a bundle attachment, include `enhancements: [agents]` exactly when either
+directory contains profiles. Otherwise omit the field. A withdrawn attachment
+retains its published metadata.
 
 ## Embedded skills
 

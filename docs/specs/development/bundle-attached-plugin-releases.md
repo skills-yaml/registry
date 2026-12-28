@@ -1,13 +1,13 @@
 # Bundle-Attached Plugin Releases in the Registry
 
-State: backlog
-Status Rationale: Backlog specification. On 2026-12-23 it incorporated the `gpt-6.3-astra` cross-repository review findings labelled R1–R7 and R10 and the user decisions (ID-only `bundle_plugins` with optional `enhancements`, `com.github.copilot/agents/*.md` allowlist, single Workspace producer ownership, `bundle_versions` Stage 1 prerequisite, and alignment with `manage-agent-plugins.md` withdrawal rules). On 2026-12-27 it was re-reviewed against the companion SKM and Workspace specs; see [Cross-Repository Re-Review](#cross-repository-re-review). Nothing here is implemented, and [Open Decisions](#open-decisions) must be settled before development.
+State: development
+Status Rationale: The owner resolved B1–B3 on 2026-12-28. Implementation targets develop, followed by release on main. See [Owner decisions](#owner-decisions).
 
 ## Problem and Outcome
 
-SKM is unifying its multi-skill UX around **metapackages (`kind: bundle`)**, where native plugin delivery is an optional feature of a published bundle release ("it has it or not"). Today, `scripts/generate_manifests.py` and `scripts/validate_registry.py` publish `bundles` and `packages` in `skills/<ns>/manifest.yaml`, but do **not** yet publish or validate `bundle_versions` history or associate exact bundle releases with immutable plugin releases.
+SKM is unifying its multi-skill UX around **metapackages (`kind: bundle`)**, where native plugin delivery is an optional feature of a published bundle release ("it has it or not"). At the original baseline, `scripts/generate_manifests.py` and `scripts/validate_registry.py` publish `bundles` and `packages` in `skills/<ns>/manifest.yaml`, but do **not** yet publish or validate `bundle_versions` history or associate exact bundle releases with immutable plugin releases.
 
-Current baseline (Registry `afe0f0a`; these scripts are unchanged on `develop` `9ab665e`):
+Original baseline (Registry `afe0f0a`; these scripts are unchanged on `develop` `9ab665e`):
 
 - `validate_namespace_manifest` rejects `bundle_versions` and `bundle_plugins` as unknown fields, and `AUTHOR_KEYS` in `generate_manifests.py` lacks both, so the generator refuses a manifest that contains them.
 - SKM already parses and strictly validates `bundle_versions` (`validate_manifest` in `src/linker.rs`, on SKM `main` `3a2e359` and `development` `bd91194`). A malformed history entry therefore breaks every bundle in that namespace for those clients, not only the affected release.
@@ -87,11 +87,11 @@ bundle_plugins:
 3. An administrator creates the `plugin/**` tag ruleset required by `manage-agent-plugins.md` (A7) before the first plugin release. The repository rulesets query returned an empty list on 2026-12-27.
 4. Each release to `main` adds at most one new version per plugin, as the validator already enforces.
 
-The Registry tooling these stages extend (plugin validator, marketplace generator, and tag workflow) reached `main` through PR #99 (`020e0e7`). This spec's changes have not started.
+The Registry tooling these stages extend (plugin validator, marketplace generator, and tag workflow) reached `main` through PR #99 (`020e0e7`). This change has not been released.
 
 ## Acceptance Criteria
 
-Every test below is planned; none exists yet.
+Release evidence is tracked separately from local checks.
 
 | ID | Criterion | Planned evidence |
 | --- | --- | --- |
@@ -110,13 +110,11 @@ Every test below is planned; none exists yet.
 
 If `manage-agent-plugins.md` is already in `done/` when Stage 2 or 3 starts, record the amendments here instead of rewriting completed history.
 
-## Open Decisions
+## Owner decisions
 
-These need an owner decision before development. The re-review does not choose.
-
-- **B1 — `$schema` in root `plugin.json`:** Workspace emits it, and its compatibility record says to retain the schema because Copilot's role discovery was observed with it. The Registry key allow-list and SKM (`deny_unknown_fields`) both reject it. Options: allow that key, in root `plugin.json` only, in both validators; or drop it in Workspace.
-- **B2 — `"./skills/"` in `.codex-plugin/plugin.json`:** Workspace emits this value, while the Registry and SKM both reject `.` and empty path segments. Options: normalize to `skills` in Workspace after checking that Codex still loads it natively; or relax both validators.
-- **B3 — Late attachment:** May a `bundle_plugins` entry be added later to a bundle release that is already published, and may an older `bundle_versions` key be backfilled? The immutability rule covers changing and removing entries, not adding them.
+- B1. Keep the root manifest strict. Workspace must omit `$schema`.
+- B2. Keep normalized paths. Workspace must emit `skills` in the Codex manifest.
+- B3. Once a bundle has published history, append only greater release keys and attach plugins only with a new release. Initial history may include multiple releases.
 
 ## Risks
 
@@ -211,4 +209,5 @@ The original `gpt-6.3-astra` review text was not found in the three repositories
 - **2026-12-22:** Backlog spec drafted to pair with SKM `bundle-plugin-delivery.md` and Workspace `metapackage_plugin_alignment.md`.
 - **2026-12-23:** Updated with `gpt-6.3-astra` cross-repo review fixes (R1–R7, R10) and user decisions (`com.github.copilot/agents/*.md` allowlist, ID-only `bundle_plugins` + `enhancements`).
 - **2026-12-27:** Cross-repo re-review performed by Claude Opus 5.6 (Claude Code agents) against SKM `9b5d5a3` and `bd91194`, Workspace `dcff02b` and `5afdedc`, and Registry `afe0f0a`. Registry-side fixes applied; open decisions and companion actions listed. This is not a human or GitHub review.
-- **Pending:** Open decisions B1–B3, companion follow-ups, transition to `development`, integration of the implementation into `develop`, and release through `main`.
+- **2026-12-28:** Started development. The local SKM 0.10.0 add and install preview resolved both skills in an authoring-toolkit fixture containing both history fields. SKM 0.7.0 built from production commit `ce15050` rejected `bundle_versions` in both add and bundle add previews. AC-1 minimum-client compatibility remains open. Keep live manifests free of these fields pending a compatible client or a revised support floor.
+- **Pending:** companion follow-ups, integration of the implementation into `develop`, and release through `main`.

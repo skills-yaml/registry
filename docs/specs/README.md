@@ -23,10 +23,11 @@ release through `main`; record the integration and release events in the spec.
 
 ## Backlog
 
-- [Bundle-Attached Plugin Releases in the Registry](backlog/bundle-attached-plugin-releases.md)
+None.
 
 ## Active Specs
 
+- [Bundle-Attached Plugin Releases in the Registry](development/bundle-attached-plugin-releases.md)
 - [Manage Agent Plugins In The Registry](development/manage-agent-plugins.md)
 - [Open A Docs Review For Each Upstream Release](development/notify-docs-on-upstream-release.md)
 

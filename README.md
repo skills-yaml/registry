@@ -91,12 +91,37 @@ but cannot be pinned to an exact version. To pin a skill, add it on its own.
 result list, with the `skm add` command for each result. It never changes your
 project.
 
-To publish a bundle in a namespace you maintain by hand, write only the
+To publish a bundle in a namespace you maintain by hand, write the
 `bundles` section of `skills/<namespace>/manifest.yaml` and run `task manifest`.
 The command fills in the rest of the file from the package folders, so you never
 have to copy version numbers into it yourself. Run it again whenever you publish
 a new version of a package in that namespace; `task check` fails if the manifest
 is out of date.
+
+### Optional release history
+
+For a versioned bundle, author `bundle_versions` alongside `bundles`. Attach
+a plugin to a release by adding its ID under the same bundle and version in
+`bundle_plugins`. This example assumes a bundle named `tools` with one member
+and an attached plugin that contains agent profiles.
+
+```yaml
+bundle_versions:
+  tools:
+    "1.0.0":
+      runner: "2.0.0"
+bundle_plugins:
+  tools:
+    "1.0.0":
+      id: tools-plugin
+      enhancements: [agents]
+```
+
+Run `task manifest` and `task check`. The generator preserves both sections.
+Workspace generates its own namespace manifest. See [versioning rules](VERSIONING.md#bundle-history).
+SKM 0.7.0 rejects these fields. Keep them out of namespaces that still
+support that client until the compatibility requirement is resolved.
+SKM 0.10.0 can resolve the skills from this format.
 
 ## Plugins
 
