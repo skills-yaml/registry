@@ -13,8 +13,8 @@ the plugins. S2-T0 resolved Q1–Q4 through isolated native probes and the
 specified defaults. Registry validation, generation, release tagging, and
 documentation were integrated into `develop` through #98 and released through
 `main` in #99 (§8). The hardening rules H1–H4 (§3) were released in #106, and
-the tag ruleset is active. Bundle attachment rules were integrated into
-`develop` in #108 and await release. No plugin package has been released, and
+the tag ruleset is active. Bundle attachment rules were
+released in #109. No plugin package has been released, and
 the live evidence for A7–A9 is pending.
 
 ## Companion Specifications
@@ -373,12 +373,12 @@ against `origin/main` (`a04debe`) and passed all 90 tests.
 | Hardening rules H1–H4 released through `main` | #106, merged 2026-12-28T13:05:48Z as `0b3142f0150e010e35518e029e6fca1a2895d285`. Registry CI passed on the pull request (run 52295354160) and on `main` (run 52301095670). Tag Plugin Releases passed with nothing to tag (run 52301095713). |
 | Tag protection configured | On 2026-12-28, ruleset 30702315 "Protect plugin release tags" became active for `refs/tags/plugin/**/*`. It refuses updates and deletions and has no bypass actors. |
 | Bundle attachment amendments integrated into `develop` | #108, merged 2026-12-28T23:09:27Z as `1555b193e7c9e072d783b74d3a2831c925a188e5`. Registry CI passed on the pull request (run 52405266433) and on `develop` (run 52405605974). See [bundle releases](bundle-attached-plugin-releases.md#implementation-status). |
+| Bundle attachment amendments released through `main` | #109, merged 2026-12-28T23:19:33Z as `acbb5438da9855c6c57a97ae723f884e263dac4e`. Registry CI passed on `main` (run 52407152795). Tag Plugin Releases passed with nothing to tag (run 52407152776). |
 
-GitHub holds no review of #96, #98, #99, #103, #106 or #108.
+GitHub holds no review of #96, #98, #99, #103, #106, #108 or #109.
 
 Pending:
 
-- Release of the #108 amendments through `main`.
 - The first plugin release, and with it live evidence for A7, A8 and A9. No
   `plugins/` directory exists on `main`, so no plugin has been released.
 

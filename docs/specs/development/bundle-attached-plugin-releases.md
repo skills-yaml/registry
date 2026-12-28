@@ -1,7 +1,7 @@
 # Bundle-Attached Plugin Releases in the Registry
 
 State: development
-Status Rationale: Stages 1–4 were integrated into `develop` through #108 on 2026-12-28. Release through `main` and the Workspace minimum SKM version are open. See [Implementation status](#implementation-status) and [Owner decisions](#owner-decisions).
+Status Rationale: Stages 1–4 were integrated into `develop` through #108 and released through `main` in #109 on 2026-12-28. The Workspace minimum SKM version and a live tag run with a real plugin are open. See [Implementation status](#implementation-status) and [Owner decisions](#owner-decisions).
 
 ## Problem and Outcome
 
@@ -108,15 +108,15 @@ As of 2026-12-28, at `develop` `1555b19`. Test names are in
 
 | ID | State | Evidence and gaps |
 | --- | --- | --- |
-| AC-1 | Integrated; compatibility open | `test_numeric_history_and_projection`; `test_preserves_authored_history_and_rejects_duplicate_keys` in `scripts/test_generate_manifests.py`. SKM 0.10.0, the production release, resolved the fixture. SKM 0.7.0, the minimum the `workspace` manifest declares, rejects `bundle_versions`. |
-| AC-2 | Integrated | `test_attachment_contract`, `test_profile_projection_and_overlay_policy`, `test_manifest_paths_and_schema_stay_strict`. |
-| AC-3 | Integrated | `test_attached_member_set` covers missing and extra members. Versions, bytes and modes rely on the existing embedded-skill identity check (A3 in `manage-agent-plugins.md`). |
-| AC-4 | Integrated | `test_history_cannot_be_removed_changed_or_backfilled`, `test_no_late_attachment`, `test_cannot_invent_withdrawn_attachment`, `test_withdrawn_history_survives_member_replacement`. |
-| AC-5 | Integrated; live run open | `test_workspace_link_only_and_withdrawn_latest`; `test_rejects_lightweight_tag_even_at_correct_commit` in `scripts/test_tag_plugin_releases.py`. A tag workflow run on `main` with a real plugin is pending. |
+| AC-1 | Released; compatibility open | `test_numeric_history_and_projection`; `test_preserves_authored_history_and_rejects_duplicate_keys` in `scripts/test_generate_manifests.py`. SKM 0.10.0, the production release, resolved the fixture. SKM 0.7.0, the minimum the `workspace` manifest declares, rejects `bundle_versions`. |
+| AC-2 | Released | `test_attachment_contract`, `test_profile_projection_and_overlay_policy`, `test_manifest_paths_and_schema_stay_strict`. |
+| AC-3 | Released | `test_attached_member_set` covers missing and extra members. Versions, bytes and modes rely on the existing embedded-skill identity check (A3 in `manage-agent-plugins.md`). |
+| AC-4 | Released | `test_history_cannot_be_removed_changed_or_backfilled`, `test_no_late_attachment`, `test_cannot_invent_withdrawn_attachment`, `test_withdrawn_history_survives_member_replacement`. |
+| AC-5 | Released; live run open | `test_workspace_link_only_and_withdrawn_latest`; `test_rejects_lightweight_tag_even_at_correct_commit` in `scripts/test_tag_plugin_releases.py`. A tag workflow run on `main` with a real plugin is pending. |
 
 Prerequisites from [Prerequisites and Rollout Order](#prerequisites-and-rollout-order):
 
-- Item 1 is open until this work is released through `main`.
+- Item 1 is met by #109.
 - Item 2 no longer blocks the first toolkit plugin. Workspace #176 removed the
   Copilot overlay from the package, with the user's approval on 2026-12-28. The
   Registry still accepts the overlay from any publisher.
@@ -248,4 +248,5 @@ Status on 2026-12-28. The lists below keep the 2026-12-27 wording.
 - **2026-12-28:** Started development. The local SKM 0.10.0 add and install preview resolved both skills in an authoring-toolkit fixture containing both history fields. SKM 0.7.0 built from production commit `ce15050` rejected `bundle_versions` in both add and bundle add previews. AC-1 minimum-client compatibility remains open. Keep live manifests free of these fields pending a compatible client or a revised support floor.
 - **2026-12-28:** Stages 1–4 integrated into `develop` through #108, merge commit `1555b193e7c9e072d783b74d3a2831c925a188e5`. Registry CI passed on the pull request (run 52405266433) and on `develop` (run 52405605974). GitHub holds no review of #108.
 - **2026-12-28:** Confirmed that production SKM is 0.10.0 (`prod-latest`, commit `3a2e359`, published 2026-12-15). The #108 description calls 0.7.0 the production version; 0.7.0 is only the declared Workspace minimum.
-- **Pending:** release through `main`, the minimum SKM version decision, and the companion follow-ups.
+- **2026-12-28:** Released through `main` in #109, merge commit `acbb5438da9855c6c57a97ae723f884e263dac4e`. Registry CI (run 52407152795) and Tag Plugin Releases (run 52407152776, nothing to tag) passed on `main`. GitHub holds no review of #109.
+- **Pending:** the minimum SKM version decision, a live tag run with a real plugin, and the companion follow-ups.
