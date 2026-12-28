@@ -2,14 +2,14 @@
 name: fix-ci
 description: Diagnose and fix failing continuous-integration checks with the smallest verified change. Use when CI or pull-request checks are failing and the user authorizes implementation, including log inspection, local reproduction, regression coverage, and rerun monitoring.
 metadata:
-  skm-version: "0.6.2"
+  skm-version: "0.6.3"
   skm-source-repository: "https://github.com/skills-yaml/workspace.git"
-  skm-source-revision: "e6ebe4df5166c3b7f414c810a713094a99cab574"
+  skm-source-revision: "7166112bfa2479bf8897d2137564e88cc3879068"
   skm-source-path: "workspace/instructions/skills/fix-ci"
   skm-source-integrity: "sha256:e64b5aab0f817b2a2a6e87500bb7396d405dbc090f021967cbf53cf5190b0612"
-  workspace-toolkit-version: "0.20.0"
+  workspace-toolkit-version: "0.21.0"
   workspace-docs-compatibility: "11.x"
-  minimum-skm-version: "0.7.0"
+  minimum-skm-version: "0.10.0"
   skm-adapter-compatibility: "2.x"
 ---
 
