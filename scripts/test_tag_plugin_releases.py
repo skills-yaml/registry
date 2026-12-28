@@ -99,6 +99,35 @@ class TagPluginReleasesTests(unittest.TestCase):
         self.assertIn(f"{TAG}: expected commit {head}, found {before}", result.stderr)
         self.assertEqual(self.remote_ref(TAG_REF), original_tag)
 
+    def test_failed_tags_do_not_block_later_ones(self) -> None:
+        before = self.commit("Before release")
+        for version in ("1.0.0", "2.0.0", "3.0.0", "4.0.0"):
+            self.add_version(version)
+        head = self.commit("New releases")
+        mismatched = "plugin/workspace/toolkit/v1.0.0"
+        self.git("tag", "-a", mismatched, before, "-m", "Mismatched tag")
+        self.git("push", "origin", f"refs/tags/{mismatched}")
+        refused = "plugin/workspace/toolkit/v3.0.0"
+        hook = self.origin / "hooks/update"
+        hook.write_text(
+            f'#!/bin/sh\nif [ "$1" = refs/tags/{refused} ]; then echo "blocked by rule" >&2; exit 1; fi\n',
+            encoding="utf-8",
+        )
+        hook.chmod(0o755)
+
+        result = self.tag_releases()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"ERROR: {mismatched}: expected commit {head}, found {before}", result.stderr)
+        self.assertIn(f"ERROR: {refused}: ", result.stderr)
+        self.assertIn("blocked by rule", result.stderr)
+        self.assertEqual(self.remote_ref(f"refs/tags/{mismatched}^{{commit}}"), before)
+        self.assertEqual(self.git("--git-dir", str(self.origin), "tag", "--list").splitlines(), [
+            mismatched, TAG, "plugin/workspace/toolkit/v4.0.0",
+        ])
+        for tag in (TAG, "plugin/workspace/toolkit/v4.0.0"):
+            self.assertEqual(self.remote_ref(f"refs/tags/{tag}^{{commit}}"), head)
+
     def test_backfill_tags_the_first_main_commit(self) -> None:
         self.commit("Before release")
         self.git("checkout", "-qb", "feature")

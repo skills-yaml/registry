@@ -23,7 +23,7 @@ release through `main`; record the integration and release events in the spec.
 
 ## Backlog
 
-None.
+- [Bundle-Attached Plugin Releases in the Registry](backlog/bundle-attached-plugin-releases.md)
 
 ## Active Specs
 
@@ -31,6 +31,7 @@ None.
 - [Build and Manage Skills Guide](development/skill-building-and-management-guide.md)
 - [Manage Agent Plugins In The Registry](development/manage-agent-plugins.md)
 - [Open A Docs Review For Each Upstream Release](development/notify-docs-on-upstream-release.md)
+- [Review The Docs For skm 0.10.0 And Workspace Toolkit 0.20.0](development/review-docs-for-skm-0-10.md)
 
 ## Completed Specs
 

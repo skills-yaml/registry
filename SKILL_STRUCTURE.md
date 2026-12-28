@@ -298,8 +298,8 @@ skm dev list                   # shows the link and the agents it reaches
 
 `skm dev link` links the folder you are editing into your agents without
 publishing it. Remove the link with `skm dev unlink code-review` when you are
-done. Once the skill is published, consumers add it with
-`skm add software-development/code-review`.
+done. Once the skill is published, consumers add it to `skills.yaml` with
+`skm add software-development/code-review` and link it with `skm install`.
 
 ---
 

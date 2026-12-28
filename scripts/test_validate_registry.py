@@ -460,8 +460,8 @@ class RegistryValidatorTests(unittest.TestCase):
         manifest = skill.parent / "manifest.yaml"
         for plugins, message in (
             (None, "plugins must map plugin ids to exact version strings"),
-            ({"ghost": "1.0.0"}, "unknown plugin: ghost"),
-            ({"Bad_Name": "1.0.0"}, "plugins contain an invalid exact coordinate for 'Bad_Name'"),
+            ({"fixture-plugin": "1.0.0", "ghost": "1.0.0"}, "unknown plugin: ghost"),
+            ({"fixture-plugin": "1.0.0", "Bad_Name": "1.0.0"}, "plugins contain an invalid exact coordinate for 'Bad_Name'"),
             ({"fixture-plugin": "latest"}, "plugins contain an invalid exact coordinate for 'fixture-plugin'"),
             ({"fixture-plugin": "2.0.0"}, "plugin fixture-plugin must match latest version 1.0.0"),
         ):
@@ -471,6 +471,46 @@ class RegistryValidatorTests(unittest.TestCase):
                     "plugins": plugins,
                 }), encoding="utf-8")
                 self.assertEqual(self.errors(), [f"skills/examples/manifest.yaml: {message}"])
+
+    def test_rejects_plugin_id_shared_by_two_namespaces(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        self.create_plugin(skill)
+        self.write_marketplaces()
+        self.create_plugin(skill, namespace="tools", version="2.0.0")
+        self.assertEqual(self.errors(), [
+            "plugins: plugin ID fixture-plugin must be unique across namespaces: "
+            "plugin:examples/fixture-plugin@1.0.0, plugin:tools/fixture-plugin@2.0.0",
+        ])
+
+    def test_rejects_manifest_that_omits_a_current_plugin(self) -> None:
+        skill = self.create_generic_package("examples", "runner") / "v1.0.0"
+        self.create_plugin(skill)
+        self.create_plugin(skill, plugin_id="other-plugin")
+        self.write_marketplaces()
+        self.assertEqual(self.errors(), [])
+        manifest = self.root / "skills/examples/manifest.yaml"
+        base = 'schema_version: 2\nnamespace: examples\npackages:\n  runner: "1.0.0"\n'
+        fixture, other = (
+            f"skills/examples/manifest.yaml: missing plugin: {plugin_id}; run task manifest"
+            for plugin_id in ("fixture-plugin", "other-plugin")
+        )
+        for plugins, errors in (
+            ("", [fixture, other]),
+            ("plugins: {}\n", [fixture, other]),
+            ('plugins:\n  fixture-plugin: "1.0.0"\n', [other]),
+        ):
+            with self.subTest(plugins=plugins):
+                manifest.write_text(base + plugins, encoding="utf-8")
+                self.assertEqual(self.errors(), errors)
+
+    def test_rejects_workspace_manifest_that_omits_a_current_plugin(self) -> None:
+        skill = self.create_package("wk-spec") / "v0.1.0"
+        self.write_bundle_manifest()
+        self.create_plugin(skill, namespace="workspace", version="0.3.0")
+        self.write_marketplaces()
+        self.assertEqual(self.errors(), [
+            "skills/workspace/manifest.yaml: missing plugin: fixture-plugin; the Workspace packager must list it",
+        ])
 
     def test_rejects_workspace_plugin_toolkit_mismatch(self) -> None:
         skill = self.create_package("wk-spec") / "v0.1.0"
@@ -767,7 +807,9 @@ class RegistryValidatorTests(unittest.TestCase):
             path.write_text(path.read_text(encoding="utf-8").replace("1.0.0", "2.0.0"), encoding="utf-8")
         (legacy / "latest").unlink()
         (legacy / "latest").symlink_to("v2.0.0")
-        plugin = self.create_plugin(workspace / "v0.1.0", namespace="workspace")
+        plugin = self.create_plugin(workspace / "v0.1.0", namespace="workspace", version="0.3.0")
+        with (self.root / "skills/workspace/manifest.yaml").open("a", encoding="utf-8") as manifest:
+            manifest.write('plugins:\n  fixture-plugin: "0.3.0"\n')
         shutil.copytree(legacy / "v1.0.0", plugin / "skills" / "runner")
         (plugin / "README.md").write_text(
             "Includes examples/runner@1.0.0 and workspace/wk-spec@0.1.0.\n",
@@ -927,6 +969,53 @@ class RegistryValidatorTests(unittest.TestCase):
         self.write_withdrawal("system/host-tools@1.0.0")
         self.commit_baseline()
         self.assertEqual(self.errors("HEAD"), [])
+
+    def test_rejects_removal_of_published_withdrawal(self) -> None:
+        self.create_generic_package("system", "host-tools", "1.1.0")
+        skill, plugin = "system/host-tools@1.0.0", "plugin:system/host-plugin@1.0.0"
+        self.write_withdrawal(skill, plugin)
+        self.commit_baseline()
+        self.assertEqual(self.errors("HEAD"), [])
+        for removed, kept in ((skill, plugin), (plugin, skill)):
+            with self.subTest(removed=removed):
+                self.write_withdrawal(kept)
+                self.assertEqual(self.errors("HEAD"), [
+                    f"WITHDRAWN.yaml: withdrawals are permanent relative to HEAD; missing: {removed}",
+                ])
+        (self.root / "WITHDRAWN.yaml").unlink()
+        self.assertEqual(self.errors("HEAD"), [
+            f"WITHDRAWN.yaml: withdrawals are permanent relative to HEAD; missing: {plugin}, {skill}",
+        ])
+
+    def test_accepts_new_withdrawal_next_to_published_ones(self) -> None:
+        package = self.create_generic_package("system", "host-tools", "1.1.0")
+        self.write_withdrawal("system/host-tools@1.0.0")
+        self.commit_baseline()
+        self.supersede_generic_package(package, "1.1.0", "1.2.0")
+        self.write_withdrawal("system/host-tools@1.1.0", "system/host-tools@1.0.0")
+        self.assertEqual(self.errors("HEAD"), [])
+
+    def test_reports_unreadable_base_withdrawal_ledger(self) -> None:
+        self.create_generic_package("system", "host-tools")
+        ledger = self.root / "WITHDRAWN.yaml"
+        for index, content in enumerate((
+            b"withdrawn: [", b"\xff", b"- entry\n", b"withdrawn: none\n",
+            b"withdrawn: [entry]\n", b"withdrawn: [{coordinate: 1}]\n",
+        )):
+            with self.subTest(content=content):
+                ledger.write_bytes(content)
+                if index == 0:
+                    self.commit_baseline()
+                else:
+                    subprocess.run(["git", "add", "."], cwd=self.root, check=True)
+                    subprocess.run(
+                        ["git", "-c", "user.name=Registry Test", "-c", "user.email=registry@example.invalid",
+                         "commit", "-qm", "ledger"], cwd=self.root, check=True,
+                    )
+                ledger.unlink()
+                errors = self.errors("HEAD")
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn("WITHDRAWN.yaml: cannot read withdrawal ledger at HEAD: ", errors[0])
 
     def test_rejects_withdrawal_of_release_still_published(self) -> None:
         self.create_generic_package("system", "host-tools")

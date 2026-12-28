@@ -1,4 +1,4 @@
-# skm 0.7.0
+# skm 0.10.0
 
 ## skm
 
@@ -7,40 +7,26 @@ Agent Skill Manager (skm) - Manage agent skills via skills.yaml
 Usage: skm <COMMAND>
 
 Commands:
-  version       Show the installed version and managed build identity
-  init          Create or edit skills.yaml with sequential prompts, or create defaults for scripts
-  install       Install and symlink all skills specified in skills.yaml
-  add           Add a registry skill or published bundle to this project
-  bundle        Add every skill in a published registry bundle to this project
-  search        Search configured registries for skills and published bundles
-  remove        Remove a skill from skills.yaml and unlink it from agent directories
-  list          List all defined skills and verify their current linkage status
-  check         Verify all skills match layout expectations and are correctly linked (useful for CI)
-  update        Check for or install a verified SKM release update
-  cache-update  Update local cache of skill registries
-  setup         Run first-time setup (initialize base config and cache)
-  init-config   Initialize global base configuration with default registry
-  versions      List all available versions for a skill
-  use           Switch a skill to a specific version
-  update-skill  Update a skill to its latest version
-  clean         Clean up SKM artifacts (broken symlinks, cache, etc.)
-  config        Manage SKM configuration
-  registry      Manage skill registries
-  dev           Manage local development skills
-  help          Print this message or the help of the given subcommand(s)
+  init      Create or edit skills.yaml with sequential prompts, or create defaults for scripts
+  install   Install and symlink all skills specified in skills.yaml
+  add       Add a registry skill or published bundle to this project
+  search    Search configured registries for skills and published bundles
+  remove    Remove a skill from skills.yaml and unlink it from agent directories
+  list      List all defined skills and verify their current linkage status
+  check     Verify all skills match layout expectations and are correctly linked (useful for CI)
+  cache     Manage the local registry cache
+  skill     Inspect and change configured skill versions
+  self      Inspect and update the SKM binary
+  setup     Run first-time setup (initialize base config and cache)
+  clean     Clean up SKM artifacts (broken symlinks, cache, etc.)
+  config    Manage SKM configuration
+  registry  Manage skill registries
+  dev       Manage local development skills
+  help      Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help     Print help
   -V, --version  Print version
-
-## skm version
-
-Show the installed version and managed build identity
-
-Usage: skm version
-
-Options:
-  -h, --help  Print help
 
 ## skm init
 
@@ -51,30 +37,18 @@ Usage: skm init [OPTIONS]
 Options:
       --name <NAME>
           Override the project name (new configurations default to the current folder name)
-  -i, --interactive
-          Open the interactive prompts (the default)
-      --advanced
-          Compatibility alias for the complete interactive prompt flow
   -g, --global
-          Prepare for global installation; skills.yaml stays in the current directory
+          Edit the user-wide skills manifest in ~/.skm
       --non-interactive
           Use non-interactive mode with default values
       --toolkit-manifest <TOOLKIT_MANIFEST>
-          Select a repository-local Workspace toolkit manifest
+          Select a repository-local toolkit manifest
       --toolkit-version <TOOLKIT_VERSION>
           Pin the selected toolkit version [default: 0.1.0]
       --bundle <BUNDLE>
           Select a toolkit bundle; repeat for multiple bundles
       --profile <PROFILE>
           Select an additional role profile; repeat for multiple profiles
-      --workspace-standard <WORKSPACE_STANDARD>
-          Pin a workspace standard, for example workspace-docs@5.0.0
-      --workspace-source <WORKSPACE_SOURCE>
-          Select a repository-local workspace standard source
-      --workspace-revision <WORKSPACE_REVISION>
-          Pin an immutable Git revision for a remote workspace source
-      --workspace-integrity <WORKSPACE_INTEGRITY>
-          Pin the expected SHA-256 package integrity for a remote workspace source
   -h, --help
           Print help
 
@@ -101,43 +75,14 @@ Arguments:
   <NAME>  Skill or bundle ID (e.g. software-development/spec)
 
 Options:
-      --source <SOURCE>  Source registry name (defaults to 'default')
-      --kind <KIND>      Select skill or bundle explicitly when an ID names both [possible values: skill, bundle]
-      --path <PATH>      Path to a local skill directory (for local offline skills)
-  -g, --global           Link skills globally instead of project-local
-      --dry-run          Preview a bundle without writing
-      --json             Emit a bundle plan as JSON without writing
-      --yes              Apply a published bundle to this project
-  -h, --help             Print help
-
-## skm bundle
-
-Add every skill in a published registry bundle to this project
-
-Usage: skm bundle <COMMAND>
-
-Commands:
-  add   Expand a published registry bundle into exact project skill pins
-  help  Print this message or the help of the given subcommand(s)
-
-Options:
-  -h, --help  Print help
-
-## skm bundle add
-
-Expand a published registry bundle into exact project skill pins
-
-Usage: skm bundle add [OPTIONS] <BUNDLE>
-
-Arguments:
-  <BUNDLE>  Published bundle ID in namespace/name form
-
-Options:
-      --source <SOURCE>  Configured registry containing the bundle [default: default]
-      --dry-run          Preview all skill and link changes without writing
-      --json             Emit a JSON plan without writing
-      --yes              Apply the complete project change
-  -h, --help             Print help
+      --registry <REGISTRY>  Registry to add from (defaults to the configured default registry)
+      --kind <KIND>          Select skill or bundle explicitly when an ID names both [possible values: skill, bundle]
+      --path <PATH>          Path to a local skill directory (for local offline skills)
+  -g, --global               Select the global installation scope (bundles require project scope)
+      --dry-run              Preview the manifest entry without writing
+      --json                 Emit the planned manifest entry as JSON without writing
+      --yes                  Apply without prompting for confirmation
+  -h, --help                 Print help
 
 ## skm search
 
@@ -191,51 +136,98 @@ Options:
   -g, --global  Verify global links status instead of project-local
   -h, --help    Print help
 
-## skm update
+## skm cache
 
-Check for or install a verified SKM release update
+Manage the local registry cache
 
-Usage: skm update [OPTIONS]
+Usage: skm cache <COMMAND>
 
-Options:
-      --channel <CHANNEL>  Switch to a release channel before following it for future updates [possible values: prod, development]
-      --check              Only check whether an update is available
-  -y, --yes                Confirm a non-interactive update
-  -h, --help               Print help
-
-## skm cache-update
-
-Update local cache of skill registries
-
-Usage: skm cache-update [OPTIONS]
-
-Options:
-      --registry <REGISTRY>  Specific registry to update (updates all if not specified)
-  -h, --help                 Print help
-
-## skm setup
-
-Run first-time setup (initialize base config and cache)
-
-Usage: skm setup
+Commands:
+  refresh  Fetch current contents of one registry or all configured registries
+  status   Show local registry cache statistics
+  prune    Remove old, unprotected cached skill versions
+  clear    Remove selected registry cache directories
+  help     Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help  Print help
 
-## skm init-config
+## skm cache refresh
 
-Initialize global base configuration with default registry
+Fetch current contents of one registry or all configured registries
 
-Usage: skm init-config
+Usage: skm cache refresh [REGISTRY]
+
+Arguments:
+  [REGISTRY]  Registry to refresh (all when omitted)
 
 Options:
   -h, --help  Print help
 
-## skm versions
+## skm cache status
 
-List all available versions for a skill
+Show local registry cache statistics
 
-Usage: skm versions [OPTIONS] <SKILL_NAME>
+Usage: skm cache status [REGISTRY]
+
+Arguments:
+  [REGISTRY]  Registry to inspect (all when omitted)
+
+Options:
+  -h, --help  Print help
+
+## skm cache prune
+
+Remove old, unprotected cached skill versions
+
+Usage: skm cache prune [OPTIONS] [REGISTRY]
+
+Arguments:
+  [REGISTRY]  Registry to prune
+
+Options:
+      --all          Prune all configured registries
+      --keep <KEEP>  Keep this many recent versions per skill [default: 5]
+      --dry-run      Preview removals without writing
+      --yes          Skip confirmation
+  -h, --help         Print help
+
+## skm cache clear
+
+Remove selected registry cache directories
+
+Usage: skm cache clear [OPTIONS] [REGISTRY]
+
+Arguments:
+  [REGISTRY]  Registry to clear
+
+Options:
+      --all      Clear all configured registry caches
+      --dry-run  Preview removals without writing
+      --yes      Skip confirmation
+  -h, --help     Print help
+
+## skm skill
+
+Inspect and change configured skill versions
+
+Usage: skm skill <COMMAND>
+
+Commands:
+  versions  List versions available in a cached registry
+  use       Switch a skill to a specific cached version
+  outdated  Show configured skills with newer cached versions
+  upgrade   Change a skill pin and links to the newest cached version
+  help      Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+
+## skm skill versions
+
+List versions available in a cached registry
+
+Usage: skm skill versions [OPTIONS] <SKILL_NAME>
 
 Arguments:
   <SKILL_NAME>  Name of the skill
@@ -248,11 +240,11 @@ Options:
   -l, --limit <LIMIT>        Limit number of versions shown [default: 50]
   -h, --help                 Print help
 
-## skm use
+## skm skill use
 
-Switch a skill to a specific version
+Switch a skill to a specific cached version
 
-Usage: skm use [OPTIONS] <SKILL_VERSION>
+Usage: skm skill use [OPTIONS] <SKILL_VERSION>
 
 Arguments:
   <SKILL_VERSION>  Skill and version (format: skill@v1.2.0)
@@ -263,21 +255,91 @@ Options:
       --dry-run  Preview changes
   -h, --help     Print help
 
-## skm update-skill
+## skm skill outdated
 
-Update a skill to its latest version
+Show configured skills with newer cached versions
 
-Usage: skm update-skill [OPTIONS] <SKILL_NAME>
+Usage: skm skill outdated [OPTIONS] [SKILL_NAME]
 
 Arguments:
-  <SKILL_NAME>  Name of the skill to update
+  [SKILL_NAME]  Skill to inspect (all configured skills when omitted)
 
 Options:
+  -g, --global   Inspect the user-wide skills manifest
+      --refresh  Refresh relevant registries before comparing versions
+      --pre      Include prerelease versions
+  -h, --help     Print help
+
+## skm skill upgrade
+
+Change a skill pin and links to the newest cached version
+
+Usage: skm skill upgrade [OPTIONS] [SKILL_NAME]
+
+Arguments:
+  [SKILL_NAME]  Name of the skill to upgrade (omit with --all)
+
+Options:
+      --all      Upgrade every outdated pinned registry skill
   -g, --global   Update in global configuration
   -y, --yes      Skip confirmation
       --dry-run  Preview changes
-      --pre      Update to prerelease version
+      --pre      Include prerelease versions
   -h, --help     Print help
+
+## skm self
+
+Inspect and update the SKM binary
+
+Usage: skm self <COMMAND>
+
+Commands:
+  version  Show the installed version and managed build identity
+  check    Check the selected release channel for a newer SKM binary
+  upgrade  Install a verified SKM release update
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+
+## skm self version
+
+Show the installed version and managed build identity
+
+Usage: skm self version
+
+Options:
+  -h, --help  Print help
+
+## skm self check
+
+Check the selected release channel for a newer SKM binary
+
+Usage: skm self check [OPTIONS]
+
+Options:
+      --channel <CHANNEL>  Release channel to check [possible values: prod, development]
+  -h, --help               Print help
+
+## skm self upgrade
+
+Install a verified SKM release update
+
+Usage: skm self upgrade [OPTIONS]
+
+Options:
+      --channel <CHANNEL>  Release channel to follow [possible values: prod, development]
+      --yes                Confirm a non-interactive update
+  -h, --help               Print help
+
+## skm setup
+
+Run first-time setup (initialize base config and cache)
+
+Usage: skm setup
+
+Options:
+  -h, --help  Print help
 
 ## skm clean
 
@@ -287,7 +349,6 @@ Usage: skm clean <COMMAND>
 
 Commands:
   symlinks  Clean up broken and orphaned symlinks
-  cache     Clean up registry cache
   reset     Reset SKM to clean state
   help      Print this message or the help of the given subcommand(s)
 
@@ -309,25 +370,6 @@ Options:
   -y, --yes       Skip confirmation
   -v, --verbose   Show verbose output
   -h, --help      Print help
-
-## skm clean cache
-
-Clean up registry cache
-
-Usage: skm clean cache [OPTIONS] [REGISTRY]
-
-Arguments:
-  [REGISTRY]  Specific registry to clean
-
-Options:
-      --all           Clean all registry caches
-      --old-versions  Remove old skill versions
-  -k, --keep <KEEP>   Keep N most recent versions [default: 5]
-      --dry-run       Preview what would be removed
-  -y, --yes           Skip confirmation
-      --stats         Show cache statistics
-  -v, --verbose       Show verbose output
-  -h, --help          Print help
 
 ## skm clean reset
 
@@ -375,7 +417,6 @@ Arguments:
 
 Options:
   -g, --global   Get from global configuration
-  -p, --project  Get from project configuration
       --json     Output in JSON format
       --default  Show default value if key not found
   -h, --help     Print help
@@ -392,7 +433,6 @@ Arguments:
 
 Options:
   -g, --global   Set in global configuration
-  -p, --project  Set in project configuration
       --json     Parse value as JSON
       --dry-run  Preview changes without applying
   -y, --yes      Skip confirmation for sensitive changes
@@ -409,7 +449,6 @@ Arguments:
 
 Options:
   -g, --global   Unset from global configuration
-  -p, --project  Unset from project configuration
       --dry-run  Preview changes without applying
   -y, --yes      Skip confirmation
   -h, --help     Print help
@@ -462,13 +501,12 @@ Manage skill registries
 Usage: skm registry <COMMAND>
 
 Commands:
-  add      Add a new skill registry
-  remove   Remove a skill registry
-  list     List all configured registries
-  update   Update a registry cache
-  default  Set the default registry
-  info     Show detailed registry information
-  help     Print this message or the help of the given subcommand(s)
+  add          Add a new skill registry
+  remove       Remove a skill registry
+  list         List all configured registries
+  set-default  Set the default registry
+  info         Show detailed registry information
+  help         Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help  Print help
@@ -515,25 +553,11 @@ Options:
   -v, --verbose  Show detailed information
   -h, --help     Print help
 
-## skm registry update
-
-Update a registry cache
-
-Usage: skm registry update [OPTIONS] [NAME]
-
-Arguments:
-  [NAME]  Name of the registry to update
-
-Options:
-      --all    Update all registries
-      --force  Force update even if already up-to-date
-  -h, --help   Print help
-
-## skm registry default
+## skm registry set-default
 
 Set the default registry
 
-Usage: skm registry default <NAME>
+Usage: skm registry set-default <NAME>
 
 Arguments:
   <NAME>  Name of the registry to set as default
@@ -565,7 +589,6 @@ Commands:
   unlink  Unlink a development skill
   list    List all linked development skills
   show    Show information about a development skill
-  mode    Toggle development mode
   help    Print this message or the help of the given subcommand(s)
 
 Options:
@@ -630,17 +653,4 @@ Arguments:
 Options:
   -g, --global  Show from global scope
       --json    Output in JSON format
-  -h, --help    Print help
-
-## skm dev mode
-
-Toggle development mode
-
-Usage: skm dev mode [OPTIONS] <ACTION>
-
-Arguments:
-  <ACTION>  Action: on, off, or status
-
-Options:
-  -g, --global  Apply to global configuration
   -h, --help    Print help

@@ -231,11 +231,12 @@ reviewed, and date any compatibility snapshot.
 ### Install and operate a published skill
 
 For a consumer project using SKM, `skm search <query>` discovers packages and
-bundles; `skm add <namespace>/<skill>` adds a package to `skills.yaml`;
-`skm install --yes` reconciles installed links; and `skm check` verifies them.
+bundles; `skm add <namespace>/<skill>` adds a package to `skills.yaml` but does
+not link it; `skm install --yes` links everything in `skills.yaml`; and
+`skm check` verifies the links.
 Use an exact `version` in `skills.yaml` for reproducible automation, or select
-one with `skm use <namespace>/<skill>@<version>`. SKM records resolved versions
-in `skills.lock.yaml`; do not edit the lockfile by hand. See
+one with `skm skill use <namespace>/<skill>@v<version>`. SKM records resolved
+versions in `skills.lock.yaml`; do not edit the lockfile by hand. See
 [versioning](../../VERSIONING.md) and the saved [SKM help snapshot](../upstream/skm-cli.txt)
 for command details. An entry on `develop` is not available to consumers until
 it reaches `main`.

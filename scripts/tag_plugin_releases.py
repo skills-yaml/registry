@@ -54,21 +54,29 @@ def tag_release(tag: str, commit: str) -> None:
     exists.check_returncode()
     actual = git("rev-parse", "--verify", f"{ref}^{{commit}}").strip()
     if actual != commit:
-        raise ValueError(f"{tag}: expected commit {commit}, found {actual}")
+        raise ValueError(f"expected commit {commit}, found {actual}")
+
+
+def describe(error: Exception) -> str:
+    stderr = error.stderr if isinstance(error, subprocess.CalledProcessError) else None
+    return (stderr or str(error)).strip()
 
 
 def main() -> int:
     try:
         versions = exact_versions("HEAD")
-        for tag, manifest in sorted(versions.items()):
-            tag_release(tag, adding_commit(manifest))
     except subprocess.CalledProcessError as error:
-        print(f"ERROR: {error.stderr.strip() if error.stderr else error}", file=sys.stderr)
+        print(f"ERROR: {describe(error)}", file=sys.stderr)
         return 1
-    except ValueError as error:
-        print(f"ERROR: {error}", file=sys.stderr)
-        return 1
-    return 0
+    # A protected tag cannot be moved, so one bad tag must not block the others.
+    failed = False
+    for tag, manifest in sorted(versions.items()):
+        try:
+            tag_release(tag, adding_commit(manifest))
+        except (subprocess.CalledProcessError, ValueError) as error:
+            print(f"ERROR: {tag}: {describe(error)}", file=sys.stderr)
+            failed = True
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

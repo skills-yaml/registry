@@ -22,16 +22,16 @@ registry/
 │   ├── system/
 │   │   └── devops-manager/ # System monitoring and management
 │   │       ├── SKILL.md
-│   │       ├── latest -> v1.0.0
-│   │       ├── default -> v1.0.0
-│   │       └── v1.0.0/
+│   │       ├── latest -> v1.1.0
+│   │       ├── default -> v1.1.0
+│   │       └── v1.1.0/
 │   └── workspace/
 │       ├── manifest.yaml # Workspace release-set manifest
 │       └── wk-spec/      # Explicit Workspace lifecycle facade
 │           ├── SKILL.md
-│           ├── latest -> v0.1.0
-│           ├── default -> v0.1.0
-│           └── v0.1.0/
+│           ├── latest -> v0.5.2
+│           ├── default -> v0.5.2
+│           └── v0.5.2/
 └── agents/
     └── claude/         # Agent integration
         └── MANIFEST.md
@@ -56,7 +56,7 @@ Authoring tools for this registry's own contract.
 ### Workspace
 
 Skills from the [Workspace toolkit](https://github.com/skills-yaml/workspace),
-including the seven `wk-*` lifecycle facades such as `workspace/wk-spec` and
+including the eight `wk-*` lifecycle facades such as `workspace/wk-spec` and
 `workspace/wk-deliver`. See [docs/namespaces/workspace.md](./docs/namespaces/workspace.md)
 for the package list, provenance rules, and Workspace Docs adoption.
 
@@ -66,17 +66,26 @@ Schema-2 namespace manifests can publish named bundles, which are groups
 of skills that are offered together. Two bundles are published today:
 `workspace/all-workspace-skills`, which contains every current Workspace
 package, and `skills-yaml/authoring-toolkit`, which contains `skill-creator` and
-`skill-reviewer`. A bundle installs no extra skill of its own. With SKM 0.7.0 or
-later, you can preview a bundle and then add its skills to your project:
+`skill-reviewer`. A bundle installs no extra skill of its own.
+
+In a project that has a `skills.yaml` (`skm init` creates one), refresh the
+registry cache, preview the bundle, add it, and then install it. The preview
+reads only the local cache, so it fails if the registry has never been fetched.
+These commands were checked with SKM 0.10.0; `skm add --registry` needs SKM
+0.9.0 or later:
 
 ```sh
-skm add skills-yaml/authoring-toolkit --source default --kind bundle --dry-run
-skm add skills-yaml/authoring-toolkit --source default --kind bundle --yes
+skm cache refresh default
+skm add skills-yaml/authoring-toolkit --registry default --kind bundle --dry-run
+skm add skills-yaml/authoring-toolkit --registry default --kind bundle --yes
+skm install --yes
 ```
 
-`skm bundle add skills-yaml/authoring-toolkit --source default --yes` does the
-same thing. SKM writes each member into `skills.yaml` as a separate entry pinned
-to an exact version.
+`skm add` only writes to `skills.yaml`. It records the bundle as one entry with
+`kind: bundle` and `version: latest`. `skm install` links the member skills and
+records their exact versions in `skills.lock.yaml`. Bundles in this registry
+have no version history of their own, so they can follow `latest` or `default`
+but cannot be pinned to an exact version. To pin a skill, add it on its own.
 
 `skm search <query>` lists skills and bundles from your registries in one
 result list, with the `skm add` command for each result. It never changes your
@@ -94,6 +103,9 @@ is out of date.
 Plugins package skills and agent definitions for native agent installation.
 See [Plugin Structure](./PLUGIN_STRUCTURE.md) for the package contract and
 [Versioning](./VERSIONING.md#plugin-versioning) for releases and pins.
+
+No plugin is published yet: production `main` has no `plugins/` directory and no
+marketplace catalogs. The commands below apply once a plugin is released.
 
 For an available release, set `$repo` to the path to a local checkout of the
 registry's production `main` and `$id` to the published plugin ID. The
