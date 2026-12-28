@@ -2,16 +2,16 @@
 name: wk-adopt
 description: Run the wk.adopt lifecycle facade to assess, initialize (init), adopt, repair, or upgrade a repository's Workspace structure through the focused adoption workflow. Invoke explicitly when the user requests Workspace init, adoption, or migration.
 metadata:
-  skm-version: "0.6.2"
+  skm-version: "0.6.3"
   skm-source-repository: "https://github.com/skills-yaml/workspace.git"
-  skm-source-revision: "e6ebe4df5166c3b7f414c810a713094a99cab574"
+  skm-source-revision: "7166112bfa2479bf8897d2137564e88cc3879068"
   skm-source-path: "workspace/instructions/skills/wk-adopt"
   skm-source-integrity: "sha256:e07325aadd3967d56115fa3334d13a4d0bc8599bb4a9fb7809598d01dfc68a93"
-  workspace-toolkit-version: "0.20.0"
+  workspace-toolkit-version: "0.21.0"
   workspace-docs-compatibility: "11.x"
-  minimum-skm-version: "0.7.0"
+  minimum-skm-version: "0.10.0"
   skm-adapter-compatibility: "2.x"
-  skm-dependencies: "workspace/adopt-workspace-structure@0.15.0"
+  skm-dependencies: "workspace/adopt-workspace-structure@0.15.1"
 ---
 
 # wk.adopt
