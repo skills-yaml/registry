@@ -94,7 +94,7 @@ terms, and realistic triggers. These limits come from the
 [registry validator](../../scripts/validate_registry.py) enforces the name
 pattern, 1–64 character name limit, directory match, and description cap. See
 the [portability rules](../../SKILL_STRUCTURE.md#agent-portability) and the
-[agent portability spec](../specs/development/agent-portability-baseline.md)
+[agent portability spec](../specs/done/agent-portability-baseline.md)
 for the baseline and its validation evidence. New registry releases put
 version and dependencies in the string-valued `metadata` map.
 

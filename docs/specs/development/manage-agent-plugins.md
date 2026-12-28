@@ -12,9 +12,9 @@ also settles the hosting question in both companion specs: the registry hosts
 the plugins. S2-T0 resolved Q1–Q4 through isolated native probes and the
 specified defaults. Registry validation, generation, release tagging, and
 documentation were integrated into `develop` through #98 and released through
-`main` in #99 (§8). No plugin package has been released. The hardening rules
-H1–H4 (§3) are neither integrated nor released, the tag ruleset is not
-configured, and the live evidence for A7–A9 is pending.
+`main` in #99 (§8). The hardening rules H1–H4 (§3) were released in #106, and
+the tag ruleset is active. No plugin package has been released, and the live
+evidence for A7–A9 is pending.
 
 ## Companion Specifications
 
@@ -330,9 +330,8 @@ through the ledger.
 - Native checks are supplemental. In Q2, `claude plugin validate` failed to
   start its check even though native registration and installation succeeded.
   Antigravity's strict validator rejected the tested relative catalog sources.
-- A7 still requires live workflow runs and verification of `plugin/**` tag
-  protection. An administrator must configure the ruleset before the first
-  plugin release. A8 native installs and the A9 release diff are also pending.
+- A7 still requires live workflow runs and a refused tag move and deletion. The
+  `plugin/**` ruleset is active (§8). A8 native installs and the A9 release diff are also pending.
 
 ### Validation Evidence
 
@@ -368,13 +367,14 @@ against `origin/main` (`a04debe`) and passed all 90 tests.
 | Spec integrated into `develop` | #96, merged 2026-12-17T10:38:02Z as `cdd1747cc2c8fca71c5d692b7c47d881f0be3770`. Registry CI passed on the pull request (run 49499755918) and on `develop` (run 50033403548). |
 | Registry tooling integrated into `develop` | #98, merged 2026-12-17T17:32:55Z as `5cde6c9320a0f2587792e25682d63f50cb081e7c`. Registry CI passed on the pull request (run 50071884533) and on `develop` (run 50115080242). |
 | Registry tooling released through `main` | #99, merged 2026-12-27T21:29:26Z as `020e0e7a557ca9e9af19cf8a637945e27f9d2eee`. Registry CI passed on the pull request (run 52174150272) and on `main` (run 52174277513). Tag Plugin Releases passed with nothing to tag (run 52174277455). |
+| Hardening rules H1–H4 integrated into `develop` | #103, merged 2026-12-27T22:59:10Z as `67b9d00b005d7bc50decfc04b7f58a8e253d0ec4`. Registry CI passed on the pull request (run 52184634804) and on `develop` at `f3e94a9` (run 52184819381). |
+| Hardening rules H1–H4 released through `main` | #106, merged 2026-12-28T13:05:48Z as `0b3142f0150e010e35518e029e6fca1a2895d285`. Registry CI passed on the pull request (run 52295354160) and on `main` (run 52301095670). Tag Plugin Releases passed with nothing to tag (run 52301095713). |
+| Tag protection configured | On 2026-12-28, ruleset 30702315 "Protect plugin release tags" became active for `refs/tags/plugin/**/*`. It refuses updates and deletions and has no bypass actors. |
 
-GitHub holds no review of #96, #98 or #99.
+GitHub holds no review of #96, #98, #99, #103 or #106.
 
 Pending:
 
-- Integration and release of the hardening rules H1–H4.
-- The tag-protection ruleset, which is not configured.
 - The first plugin release, and with it live evidence for A7, A8 and A9. No
   `plugins/` directory exists on `main`, so no plugin has been released.
 

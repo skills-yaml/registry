@@ -1,6 +1,6 @@
 # Spec: Agent Portability Baseline For Registry Skills
 
-Status: Development
+Status: Done
 
 Purpose: Guarantee that a skill published here installs and loads correctly in
 every agent SKM links into, and record the compatibility rules that guarantee
@@ -169,7 +169,7 @@ requires no separate agent memory entry.
 - Released through `main` in #99, merged 2026-12-27T21:29:26Z as
   `020e0e7a557ca9e9af19cf8a637945e27f9d2eee`. Registry CI passed on the pull
   request (run 52174150272) and on `main` (run 52174277513).
-- The move to `done` is pending as a separate change.
+- Moved to `done` on 2026-12-28.
 
 ## 6. Risks and Mitigations
 

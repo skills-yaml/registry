@@ -1,6 +1,6 @@
 # Build and Manage Skills Guide
 
-Status: Development
+Status: Done
 
 Purpose: Give registry contributors one source-backed guide for designing,
 testing, publishing, updating, and consuming portable Agent Skills.
@@ -85,4 +85,4 @@ stage passed all 41 tests. A separate `task test` run was skipped because
 - Released through `main` in #99, merged 2026-12-27T21:29:26Z as
   `020e0e7a557ca9e9af19cf8a637945e27f9d2eee`. Registry CI passed on the pull
   request (run 52174150272) and on `main` (run 52174277513).
-- The move to `done` is pending as a separate change.
+- Moved to `done` on 2026-12-28.
