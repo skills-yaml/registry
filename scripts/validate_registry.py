@@ -22,6 +22,8 @@ except ImportError as error:  # pragma: no cover - exercised only on an invalid 
     raise SystemExit("PyYAML is required to validate the registry") from error
 
 from generate_manifests import (
+    HISTORY_KEYS,
+    UniqueKeyLoader,
     MARKETPLACE_PATHS,
     SEMVER_PATTERN,
     VERSION_DIR_PATTERN,
@@ -65,30 +67,6 @@ PLUGIN_MANIFEST_KEYS = {
 PLUGIN_AGENT_KEYS = {"name", "description", "model", "tools", "skills"}
 
 
-class UniqueKeyLoader(yaml.SafeLoader):
-    """Safe YAML loader that rejects ambiguous duplicate mapping keys."""
-
-
-def _construct_mapping(loader: UniqueKeyLoader, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
-    mapping: dict[Any, Any] = {}
-    for key_node, value_node in node.value:
-        key = loader.construct_object(key_node, deep=deep)
-        try:
-            duplicate = key in mapping
-        except TypeError as error:
-            raise ValueError("YAML mapping keys must be scalar") from error
-        if duplicate:
-            raise ValueError(f"duplicate YAML key: {key}")
-        mapping[key] = loader.construct_object(value_node, deep=deep)
-    return mapping
-
-
-UniqueKeyLoader.add_constructor(
-    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG,
-    _construct_mapping,
-)
-
-
 @dataclass(frozen=True)
 class ReleasedSkill:
     namespace: str
@@ -122,6 +100,13 @@ def parse_frontmatter(path: Path) -> tuple[dict[str, Any], str, str]:
     if not match:
         raise ValueError(f"{path} must start with YAML frontmatter")
     return parse_yaml(match.group("header"), str(path)), match.group("header"), match.group("body")
+
+
+def numeric_version(value: Any) -> bool:
+    """SKM parses each canonical decimal component as a u64."""
+    return (isinstance(value, str)
+            and re.fullmatch(r"(?:0|[1-9][0-9]{0,19})(?:[.](?:0|[1-9][0-9]{0,19})){2}", value) is not None
+            and all(int(part) < 2**64 for part in value.split(".")))
 
 
 def semver_key(version: str) -> tuple[Any, ...]:
@@ -183,6 +168,10 @@ class RegistryValidator:
         self.releases: dict[str, ReleasedSkill] = {}
         self.current: dict[tuple[str, str], ReleasedSkill] = {}
         self.packages: set[tuple[str, str]] = set()
+        self.plugin_members: dict[str, set[str]] = {}
+        self.agent_plugins: set[str] = set()
+        self.withdrawn_attachments: set[tuple[str, str, str]] = set()
+        self.manifests: dict[str, dict[str, Any]] = {}
         self.plugin_roots: set[str] = set()
         self.current_plugins: dict[str, dict[str, str]] = {}
         self.withdrawn: dict[str, dict[str, Any]] = {}
@@ -443,6 +432,14 @@ class RegistryValidator:
             if not child.is_dir():
                 if child.name not in PLUGIN_MANIFESTS | {"README.md", "LICENSE"}:
                     self.error(child, "file is not allowed in plugin payload")
+            elif child.name == "com.github.copilot":
+                for entry in child.iterdir():
+                    if entry.name != "agents" or not entry.is_dir():
+                        self.error(entry, "only the agents directory is allowed in the Copilot overlay")
+                    else:
+                        for profile in entry.iterdir():
+                            if not profile.is_file() or profile.suffix != ".md":
+                                self.error(profile, "Copilot profiles must be direct Markdown files")
             elif child.name == "agents":
                 continue
             elif child.name == "skills":
@@ -467,11 +464,13 @@ class RegistryValidator:
                 self.error(path, "executable files are only allowed inside embedded skills")
             if relative in PLUGIN_MANIFESTS:
                 self.validate_plugin_manifest(path, plugin_id, version)
-            elif relative.startswith("agents/"):
+            elif relative.startswith(("agents/", "com.github.copilot/agents/")):
+                self.agent_plugins.add(f"plugin:{namespace}/{plugin_id}@{version}")
                 self.validate_plugin_agent(path)
 
         if "README.md" in snapshot:
-            self.validate_embedded_skills(namespace, version_path)
+            coordinate = f"plugin:{namespace}/{plugin_id}@{version}"
+            self.plugin_members[coordinate] = self.validate_embedded_skills(namespace, version_path)
 
     def validate_plugin_manifest(self, path: Path, plugin_id: str, version: str) -> None:
         def unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -519,6 +518,10 @@ class RegistryValidator:
                     or any(part in {"", ".", ".."} for part in value.split("/"))
                 ):
                     self.error(path, f"manifest {key} path must be relative and normalized: {value!r}")
+                else:
+                    root = path.parent.parent if path.parent.name in {".claude-plugin", ".codex-plugin"} else path.parent
+                    if value.split("/")[0] != key or not (root / value).exists():
+                        self.error(path, f"manifest {key} path must exist within {key}/: {value!r}")
 
     def validate_plugin_agent(self, path: Path) -> None:
         if path.suffix not in {".md", ".yaml", ".yml"}:
@@ -535,13 +538,13 @@ class RegistryValidator:
         for key in sorted(document.keys() - PLUGIN_AGENT_KEYS, key=repr):
             self.error(path, f"agent definition key {key!r} is not allowed")
 
-    def validate_embedded_skills(self, namespace: str, version_path: Path) -> None:
+    def validate_embedded_skills(self, namespace: str, version_path: Path) -> set[str]:
         readme = version_path / "README.md"
         try:
             text = readme.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as error:
             self.error(readme, f"cannot read plugin README: {error}")
-            return
+            return set()
         listed: set[str] = set()
         namespaces: dict[tuple[str, str], str] = {}
         pattern = rf"(?<![\w./@+-]){DEPENDENCY_PATTERN.pattern}(?![\w/@+-]|\.[\w.+-])"
@@ -602,6 +605,7 @@ class RegistryValidator:
             self.error(readme, f"missing embedded skill coordinate {coordinate}")
         for coordinate in sorted(listed - embedded):
             self.error(readme, f"extra embedded skill coordinate {coordinate}")
+        return embedded
 
     def payload_snapshot(self, path: Path, excluded: set[str]) -> dict[str, tuple[int, str]]:
         snapshot: dict[str, tuple[int, str]] = {}
@@ -816,7 +820,8 @@ class RegistryValidator:
         except (OSError, UnicodeError, ValueError) as error:
             self.error(path, str(error))
             return
-        allowed = {"schema_version", "namespace", "packages", "bundles", "plugins"}
+        self.manifests[namespace] = manifest
+        allowed = {*HISTORY_KEYS, "schema_version", "namespace", "packages", "bundles", "plugins"}
         provenance_fields = {
             "toolkit_version", "source_repository", "source_revision",
             "workspace_docs_compatibility", "minimum_skm_version",
@@ -861,7 +866,8 @@ class RegistryValidator:
                         self.error(path, f"unknown plugin: {plugin_id}")
                     elif version != current_plugins[plugin_id]:
                         self.error(path, f"plugin {plugin_id} must match latest version {current_plugins[plugin_id]}")
-                    if namespace == "workspace" and version != manifest.get("toolkit_version"):
+                    if (namespace == "workspace" and "bundle_versions" not in manifest
+                            and version != manifest.get("toolkit_version")):
                         self.error(path, f"plugin {plugin_id} must match toolkit_version")
 
         bundles = manifest.get("bundles")
@@ -894,6 +900,8 @@ class RegistryValidator:
                     all_bundle = bundles.get("all-workspace-skills")
                     if not isinstance(all_bundle, dict) or all_bundle.get("packages") != sorted(packages_value):
                         self.error(path, "all-workspace-skills must contain every namespace package exactly once")
+        if any(key in manifest for key in HISTORY_KEYS):
+            self.validate_bundle_history(namespace, path, manifest)
         if namespace != "workspace":
             return
         field_map = {
@@ -916,6 +924,129 @@ class RegistryValidator:
             )
             if mismatched:
                 self.error(path, f"{manifest_field} disagrees with packages: " + ", ".join(mismatched))
+
+    def validate_bundle_history(self, namespace: str, path: Path, manifest: dict[str, Any]) -> None:
+        histories = manifest.get("bundle_versions")
+        bundles = manifest.get("bundles")
+        packages = manifest["packages"]
+        if manifest.get("schema_version") != 2 or not isinstance(bundles, dict):
+            self.error(path, "bundle history requires schema 2 and bundles")
+            return
+        if not isinstance(histories, dict) or not histories:
+            self.error(path, "bundle_versions must be a non-empty mapping")
+            return
+        if not all(numeric_version(version) for version in packages.values()):
+            self.error(path, "bundle history requires numeric package versions")
+        attachments = manifest.get("bundle_plugins", {})
+        if not isinstance(attachments, dict) or ("bundle_plugins" in manifest and not attachments):
+            self.error(path, "bundle_plugins must be a non-empty mapping")
+            return
+        for name, entries in attachments.items():
+            if name not in histories or not isinstance(entries, dict) or not entries:
+                self.error(path, f"invalid or orphaned bundle_plugins history for {name!r}")
+            elif isinstance(histories[name], dict) and entries.keys() - histories[name].keys():
+                self.error(path, f"bundle_plugins for {name} requires matching bundle_versions releases")
+
+        for name, releases in histories.items():
+            bundle = bundles.get(name)
+            if not isinstance(bundle, dict) or not isinstance(releases, dict) or not releases:
+                self.error(path, f"empty or orphaned bundle_versions history for {name!r}")
+                continue
+            if not all(numeric_version(key) for key in releases):
+                self.error(path, f"bundle {name} requires numeric release keys")
+                continue
+            latest = max(releases, key=semver_key)
+            entries = attachments.get(name, {})
+            for version, members in releases.items():
+                label = f"{name}@{version}"
+                if not isinstance(members, dict) or not members:
+                    self.error(path, f"{label} must have a non-empty member mapping")
+                    continue
+                coordinates = set()
+                for skill, pin in members.items():
+                    if not isinstance(skill, str) or not NAME_PATTERN.fullmatch(skill) or not numeric_version(pin):
+                        self.error(path, f"{label} has an invalid member or non-numeric pin")
+                        continue
+                    coordinate = f"{namespace}/{skill}@{pin}"
+                    coordinates.add(coordinate)
+                    if coordinate in self.withdrawn:
+                        if version == latest:
+                            self.error(path, f"{label} has withdrawn current member {coordinate}")
+                    elif coordinate not in self.releases:
+                        self.error(path, f"{label} member is unpublished: {coordinate}")
+                if version == latest and (
+                    sorted(members, key=str) != bundle.get("packages")
+                    or any(packages.get(skill) != pin for skill, pin in members.items())
+                ):
+                    self.error(path, f"{label} must match current bundles and packages")
+                if isinstance(entries, dict) and version in entries:
+                    self.validate_attachment(
+                        path, namespace, name, version, entries[version], coordinates, version == latest
+                    )
+
+    def validate_attachment(
+        self, path: Path, namespace: str, name: str, version: str, entry: Any,
+        members: set[str], current: bool,
+    ) -> None:
+        label = f"{name}@{version}"
+        if (not isinstance(entry, dict) or entry.keys() - {"id", "enhancements"}
+                or not isinstance(entry.get("id"), str) or not NAME_PATTERN.fullmatch(entry["id"])
+                or ("enhancements" in entry and entry["enhancements"] != ["agents"])):
+            self.error(path, f"{label} requires a plugin id and only optional enhancements [agents]")
+            return
+        plugin_id = entry["id"]
+        coordinate = f"plugin:{namespace}/{plugin_id}@{version}"
+        if coordinate in self.withdrawn:
+            self.withdrawn_attachments.add((path.relative_to(self.root).as_posix(), name, version))
+            return
+        if coordinate not in self.plugin_members:
+            self.error(path, f"{label} references missing plugin {coordinate}")
+            return
+        if self.plugin_members[coordinate] != members:
+            self.error(path, f"{label} plugin must embed exactly the bundle members and versions")
+        if ("enhancements" in entry) != (coordinate in self.agent_plugins):
+            self.error(path, f"{label} enhancements must match plugin agent profiles")
+        if current and namespace == "workspace" and (
+            version != self.manifests[namespace].get("toolkit_version")
+            or self.current_plugins.get(namespace, {}).get(plugin_id) != version
+        ):
+            self.error(path, f"plugin {plugin_id} must match toolkit_version and latest")
+
+    def check_published_history(self, path: str, oid: str, current: dict[str, Any]) -> None:
+        """Compare semantic entries even if the manifest or namespace was removed."""
+        try:
+            content = subprocess.check_output(
+                ["git", "cat-file", "blob", oid], cwd=self.root, text=True, encoding="utf-8"
+            )
+            base = parse_yaml(content, path)
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            self.error(path, f"cannot read published manifest: {error}")
+            return
+        if any(not isinstance(base.get(key, {}), dict) for key in HISTORY_KEYS):
+            self.error(path, "invalid published bundle history")
+            return
+        for name, versions in base.get("bundle_versions", {}).items():
+            if not isinstance(versions, dict) or not versions or not all(map(numeric_version, versions)):
+                self.error(path, f"invalid published history for {name}")
+                continue
+            ceiling = max(versions, key=semver_key)
+            for section in HISTORY_KEYS:
+                published = base.get(section, {}).get(name, {})
+                if not isinstance(published, dict):
+                    self.error(path, f"invalid published {section} for {name}")
+                    continue
+                histories = current.get(section, {})
+                releases = histories.get(name, {}) if isinstance(histories, dict) else {}
+                if not isinstance(releases, dict):
+                    releases = {}
+                for key, value in published.items():
+                    if section == "bundle_plugins":
+                        self.withdrawn_attachments.discard((path, name, key))
+                    if releases.get(key) != value:
+                        self.error(path, f"published {section} entry {name}@{key} is immutable")
+                for key in releases.keys() - published.keys():
+                    if numeric_version(key) and semver_key(key) <= semver_key(ceiling):
+                        self.error(path, f"{section} for {name} requires a new release above {ceiling}")
 
     def validate_withdrawal_history(self, base_ref: str) -> None:
         """Keep withdrawals permanent, so a withdrawn version is never published again."""
@@ -985,6 +1116,8 @@ class RegistryValidator:
                 continue
             path = raw_path.decode()
             parts = path.split("/")
+            if len(parts) == 3 and parts[0] == "skills" and parts[2] == "manifest.yaml":
+                self.check_published_history(path, object_id, self.manifests.get(parts[1], {}))
             if (
                 len(parts) < 5
                 or parts[0] not in {"skills", "plugins"}
@@ -994,6 +1127,9 @@ class RegistryValidator:
             exact_root = "/".join(parts[:4])
             exact_roots.add(exact_root)
             base_entries[path] = (mode, object_id)
+
+        for path, name, version in self.withdrawn_attachments:
+            self.error(path, f"{name}@{version} cannot introduce an already withdrawn plugin")
 
         new_versions: dict[str, list[str]] = {}
         for root in sorted(self.plugin_roots - exact_roots):

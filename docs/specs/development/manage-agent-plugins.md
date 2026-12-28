@@ -136,7 +136,7 @@ Anything not allowed below fails validation:
 2. **Path values.** Every path value is relative, normalized and inside the
    version directory. `..` segments, absolute paths and URLs fail.
 3. **Files and directories.** Allowed: the manifests above, `README.md`,
-   `LICENSE`, `skills/` and `agents/`. Failing examples: `commands/`,
+   `LICENSE`, `skills/`, `agents/` and direct Markdown profiles under `com.github.copilot/agents/`. Failing examples: `commands/`,
    `hooks/`, `bin/`, `settings.json`, `mcp.json`, `.mcp.json`, `.app.json`.
 4. **Agent definitions.** Files under `agents/` are Markdown or YAML. Their
    frontmatter is limited to an allow-list (name, description, model, tools,
@@ -234,8 +234,9 @@ This requires changes:
 - A namespace may contain only plugins. The current "must not exist without
   namespace packages" rule in `validate_namespace_manifest` is relaxed to
   "without namespace packages or plugins".
-- For the `workspace` namespace, a check that the value equals
-  `toolkit_version`.
+- For Workspace manifests without history, retain the `toolkit_version` check.
+  With history, enforce it for current non-withdrawn attachments only.
+  See [bundle releases](bundle-attached-plugin-releases.md).
 - In Workspace, its packager writes the `plugins` entry, because it generates
   the `workspace` manifest.
 
@@ -306,7 +307,7 @@ through the ledger.
 | A3 | An embedded skill that differs from its referenced published skill version, or that references no published version, fails validation. | Validator tests |
 | A4 | A changed or removed exact plugin version fails against `origin/main` unless `WITHDRAWN.yaml` records it under its `plugin:` coordinate. After withdrawal, the marketplace entry falls back to the previous version. A skill withdrawal that leaves an embedding plugin version in the tree fails. A branch that adds two new versions of one plugin relative to `origin/main` fails. A branch that drops a ledger entry recorded on `origin/main` fails. | Immutability, cascade and release-cardinality tests plus generator tests |
 | A5 | `task manifest` writes marketplace entries that point at exact version directories, and a stale committed marketplace file fails `task registry:check`. | `scripts/test_generate_manifests.py` and validator tests |
-| A6 | Namespace manifests list plugins with values checked against `latest` (and against `toolkit_version` for `workspace`). An existing manifest that omits a current plugin fails. A namespace with only plugins validates. SKM 0.7.0 and the current SKM read a fixture manifest that contains `plugins` without error. | Manifest tests plus `skm` reads |
+| A6 | Namespace manifests list plugins with values checked against `latest` (and against `toolkit_version` for Workspace under the namespace rules above). An existing manifest that omits a current plugin fails. A namespace with only plugins validates. SKM 0.7.0 and the current SKM read a fixture manifest that contains `plugins` without error. | Manifest tests plus `skm` reads |
 | A7 | A release to `main` that adds a plugin version creates its tag on the commit that added the version. A rerun is a no-op. A backfill dispatch tags the adding commit. A failed tag does not stop the remaining tags, and the run still fails. Moving or deleting the tag is refused, including for the workflow. | Workflow runs plus a ruleset check |
 | A8 | After the first toolkit plugin release, a clean install from this registry for each agent with a confirmed catalog (Q2) and verified pinned registration (Q3) loads a plugin skill. The install is pinned by tag or SHA. | Native install record linked from the Workspace evidence record |
 | A9 | Existing skill packages, aliases and manifests are unchanged apart from the new `plugins` entries. | `task check` plus the release pull request diff |

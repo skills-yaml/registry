@@ -876,6 +876,205 @@ class RegistryValidatorTests(unittest.TestCase):
                 readme.write_text(content, encoding="utf-8")
                 self.assertIn(message, "\n".join(self.errors()))
 
+    def attached_bundle(self):
+        skill = self.create_generic_package("examples", "runner")
+        plugin = self.create_plugin(skill / "v1.0.0")
+        self.write_marketplaces()
+        path = skill.parent / "manifest.yaml"
+        manifest = {
+            "schema_version": 2, "namespace": "examples",
+            "packages": {"runner": "1.0.0"},
+            "plugins": {"fixture-plugin": "1.0.0"},
+            "bundles": {"tools": {"packages": ["runner"]}},
+            "bundle_versions": {"tools": {"1.0.0": {"runner": "1.0.0"}}},
+            "bundle_plugins": {"tools": {"1.0.0": {"id": "fixture-plugin"}}},
+        }
+        path.write_text(yaml.safe_dump(manifest))
+        self.assertEqual(self.errors(), [])
+        return path, manifest, plugin
+
+    def test_numeric_history_and_projection(self):
+        path, manifest, _ = self.attached_bundle()
+        del manifest["bundle_plugins"]
+        members = {"runner": "1.0.0"}
+        for history in (
+            {}, {"other": {"1.0.0": members}}, {"tools": {}}, {"tools": {"1.0.0": {}}},
+            {"tools": {"v1.0.0": members}}, {"tools": {"1.0.0-alpha": members}},
+            {"tools": {"1.0.0": {"runner": "1.0.0+build"}}},
+            {"tools": {"1.0.0": {"runner": "1.0.1"}}},
+            {"tools": {"18446744073709551616.0.0": members}},
+        ):
+            with self.subTest(history=history):
+                manifest["bundle_versions"] = history
+                path.write_text(yaml.safe_dump(manifest))
+                self.assertTrue(self.errors())
+        self.create_generic_package("examples", "extra")
+        manifest["packages"]["extra"] = "1.0.0"
+        releases = {"1.9.0": {"extra": "1.0.0"}, "1.10.0": members}
+        manifest["bundle_versions"] = {"tools": releases}
+        path.write_text(yaml.safe_dump(manifest))
+        self.assertEqual(self.errors(), [])
+        releases["1.11.0"] = {"extra": "1.0.0"}
+        path.write_text(yaml.safe_dump(manifest))
+        self.assertIn("must match current", str(self.errors()))
+
+    def test_attachment_contract(self):
+        path, manifest, plugin = self.attached_bundle()
+        for attachment in (
+            {}, {"id": "missing"}, {"id": "fixture-plugin", "version": "1.0.0"},
+            {"id": "fixture-plugin", "enhancements": []},
+            {"id": "fixture-plugin", "enhancements": ["agents"]},
+            {"id": "fixture-plugin", "enhancements": ["hooks"]},
+        ):
+            with self.subTest(attachment=attachment):
+                manifest["bundle_plugins"]["tools"]["1.0.0"] = attachment
+                path.write_text(yaml.safe_dump(manifest))
+                self.assertTrue(self.errors())
+        manifest["bundle_plugins"]["tools"] = {"2.0.0": {"id": "fixture-plugin"}}
+        path.write_text(yaml.safe_dump(manifest))
+        self.assertIn("matching bundle_versions", str(self.errors()))
+        del manifest["bundle_versions"]
+        path.write_text(yaml.safe_dump(manifest))
+        self.assertIn("bundle_versions", str(self.errors()))
+
+    def test_profile_projection_and_overlay_policy(self):
+        path, manifest, plugin = self.attached_bundle()
+        overlay = plugin / "com.github.copilot"
+        profiles = overlay / "agents"
+        profiles.mkdir(parents=True)
+        helper = profiles / "helper.md"
+        content = "---\nname: helper\n---\nHelp.\n"
+        helper.write_text(content)
+        self.assertIn("enhancements must match", str(self.errors()))
+        manifest["bundle_plugins"]["tools"]["1.0.0"]["enhancements"] = ["agents"]
+        path.write_text(yaml.safe_dump(manifest))
+        self.assertEqual(self.errors(), [])
+        for relative in ("agents/bad.yml", "agents/nested/bad.md", "hooks.json"):
+            bad = overlay / relative
+            bad.parent.mkdir(exist_ok=True)
+            bad.write_text(content)
+            self.assertTrue(self.errors())
+            bad.unlink()
+            if bad.parent.name == "nested":
+                bad.parent.rmdir()
+        helper.chmod(0o755)
+        self.assertIn("executable", str(self.errors()))
+        helper.chmod(0o644)
+        helper.write_text(content.replace("name:", "hooks:"))
+        self.assertIn("not allowed", str(self.errors()))
+        helper.write_text(content)
+        profiles.rename(plugin / "agents")
+        self.assertEqual(self.errors(), [])
+
+    def test_manifest_paths_and_schema_stay_strict(self):
+        _, _, plugin = self.attached_bundle()
+        for filename, key, value in (
+            ("plugin.json", "$schema", "schema.json"),
+            (".codex-plugin/plugin.json", "skills", "./skills/"),
+            ("plugin.json", "skills", "README.md"),
+            ("plugin.json", "agents", "agents/missing.md"),
+        ):
+            path = plugin / filename
+            original = path.read_text()
+            path.write_text(json.dumps({**json.loads(original), key: value}))
+            self.assertTrue(self.errors())
+            path.write_text(original)
+
+    def test_attached_member_set(self):
+        path, manifest, plugin = self.attached_bundle()
+        self.create_generic_package("examples", "extra")
+        manifest["packages"]["extra"] = "1.0.0"
+        manifest["bundles"]["tools"]["packages"].insert(0, "extra")
+        manifest["bundle_versions"]["tools"]["1.0.0"]["extra"] = "1.0.0"
+        path.write_text(yaml.safe_dump(manifest))
+        self.assertIn("embed exactly", str(self.errors()))
+        shutil.copytree(path.parent / "extra/v1.0.0", plugin / "skills/extra")
+        (plugin / "README.md").write_text("examples/extra@1.0.0 examples/runner@1.0.0")
+        self.assertEqual(self.errors(), [])
+        manifest["bundles"]["tools"]["packages"].remove("runner")
+        del manifest["bundle_versions"]["tools"]["1.0.0"]["runner"]
+        path.write_text(yaml.safe_dump(manifest))
+        self.assertIn("embed exactly", str(self.errors()))
+
+    def test_history_cannot_be_removed_changed_or_backfilled(self):
+        path, manifest, _ = self.attached_bundle()
+        self.commit_baseline()
+        for key in ("bundle_versions", "bundle_plugins"):
+            for replacement in ({}, {"tools": {"1.0.0": {"id": "changed"}}}):
+                path.write_text(yaml.safe_dump({**manifest, key: replacement}))
+                self.assertIn(f"published {key} entry", str(self.errors("HEAD")))
+        path.unlink()
+        self.assertIn("published bundle_versions", str(self.errors("HEAD")))
+        releases = manifest["bundle_versions"]["tools"]
+        releases["0.9.0"] = {"runner": "1.0.0"}
+        path.write_text(yaml.safe_dump(manifest))
+        self.assertIn("requires a new release", str(self.errors("HEAD")))
+        releases["1.1.0"] = releases.pop("0.9.0")
+        path.write_text(yaml.safe_dump(manifest))
+        self.assertEqual(self.errors("HEAD"), [])
+
+    def test_no_late_attachment(self):
+        path, manifest, _ = self.attached_bundle()
+        path.write_text(yaml.safe_dump({k: v for k, v in manifest.items() if k != "bundle_plugins"}))
+        self.commit_baseline()
+        path.write_text(yaml.safe_dump(manifest))
+        self.assertIn("requires a new release", str(self.errors("HEAD")))
+
+    def test_cannot_invent_withdrawn_attachment(self):
+        path, manifest, _ = self.attached_bundle()
+        path.unlink()
+        self.commit_baseline()
+        self.write_withdrawal("plugin:examples/retired@1.0.0")
+        manifest["bundle_plugins"]["tools"]["1.0.0"] = {"id": "retired"}
+        path.write_text(yaml.safe_dump(manifest))
+        self.assertIn("already withdrawn plugin", str(self.errors("HEAD")))
+
+    def test_withdrawn_history_survives_member_replacement(self):
+        path, manifest, plugin = self.attached_bundle()
+        self.commit_baseline()
+        shutil.rmtree(plugin.parent)
+        self.write_marketplaces()
+        del manifest["plugins"]
+        path.write_text(yaml.safe_dump(manifest))
+        self.write_withdrawal("plugin:examples/fixture-plugin@1.0.0")
+        self.assertEqual(self.errors("HEAD"), [])
+        self.supersede_generic_package(path.parent / "runner", "1.0.0", "1.1.0")
+        self.write_withdrawal("plugin:examples/fixture-plugin@1.0.0", "examples/runner@1.0.0")
+        manifest["packages"]["runner"] = "1.1.0"
+        path.write_text(yaml.safe_dump(manifest))
+        self.assertIn("withdrawn current member", str(self.errors("HEAD")))
+        manifest["bundle_versions"]["tools"]["1.1.0"] = {"runner": "1.1.0"}
+        path.write_text(yaml.safe_dump(manifest))
+        self.assertEqual(self.errors("HEAD"), [])
+
+    def test_workspace_link_only_and_withdrawn_latest(self):
+        skill = self.create_package("wk-spec") / "v0.1.0"
+        path = self.write_bundle_manifest()
+        manifest = yaml.safe_load(path.read_text())
+        name = "all-workspace-skills"
+        self.create_plugin(skill, namespace="workspace", version="0.2.0")
+        self.write_marketplaces()
+        manifest["plugins"] = {"fixture-plugin": "0.2.0"}
+        manifest["bundle_versions"] = {name: {v: {"wk-spec": "0.1.0"} for v in ("0.2.0", "0.3.0")}}
+        manifest["bundle_plugins"] = {name: {"0.2.0": {"id": "fixture-plugin"}}}
+        path.write_text(yaml.safe_dump(manifest))
+        self.assertEqual(self.errors(), [])
+        newest = self.create_plugin(skill, namespace="workspace", version="0.3.0")
+        manifest["plugins"]["fixture-plugin"] = "0.3.0"
+        manifest["bundle_plugins"][name]["0.3.0"] = {"id": "fixture-plugin"}
+        path.write_text(yaml.safe_dump(manifest))
+        self.write_marketplaces()
+        self.assertEqual(self.errors(), [])
+        self.commit_baseline()
+        shutil.rmtree(newest)
+        (newest.parent / "latest").unlink()
+        (newest.parent / "latest").symlink_to("v0.2.0")
+        self.write_marketplaces()
+        self.write_withdrawal("plugin:workspace/fixture-plugin@0.3.0")
+        manifest["plugins"]["fixture-plugin"] = "0.2.0"
+        path.write_text(yaml.safe_dump(manifest))
+        self.assertEqual(self.errors("HEAD"), [])
+
     def commit_baseline(self) -> None:
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
         subprocess.run(["git", "add", "."], cwd=self.root, check=True)
