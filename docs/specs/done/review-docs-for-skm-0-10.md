@@ -1,6 +1,6 @@
 # Spec: Review The Docs For skm 0.10.0 And Workspace Toolkit 0.20.0
 
-Status: Development
+Status: Done
 
 Purpose: Clear the backlog of open `docs-review` issues by making the registry
 documentation match what users can install now, and hand over the edits that
@@ -229,8 +229,16 @@ publication overwrites the edit unless `render_namespace_docs` changes too
 
 ## 10. Lifecycle Record
 
-- Integration into `develop`: pending.
-- Release through `main`: pending.
-- Site deployment: pending.
-- Closing the issues: pending; each needs the release through `main` and, as
-  its text says, the site deployed.
+- Integrated into `develop` through #105, merged 2026-12-27T22:59:38Z as
+  `f3e94a98e3f256261fe0aeb12300d509413ca2f7`. Registry CI passed on the pull
+  request (run 52184641766) and on `develop` (run 52184819381).
+- Released through `main` in #106, merged 2026-12-28T13:05:48Z as
+  `0b3142f0150e010e35518e029e6fca1a2895d285`. Registry CI passed on the pull
+  request (run 52295354160) and on `main` (run 52301095670).
+- Site edits (section 6) merged in skills-yaml/skills-yaml.github.io#5 as
+  `67e72d602a218f295de21ebdbb9bfd664a6bc1f1` and deployed (run 52301127672).
+- Packager change (section 7) merged in skills-yaml/workspace#174 as
+  `1d53e73d3f96f3854b4970fe365343f5329829f3`. Its output is identical to
+  `docs/namespaces/workspace.md`.
+- All 17 issues were closed on 2026-12-28, after the release and deployment.
+- Moved to `done` on 2026-12-28.
