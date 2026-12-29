@@ -1,7 +1,7 @@
 # Bundle-Attached Plugin Releases in the Registry
 
 State: development
-Status Rationale: The owner resolved B1–B3 on 2026-12-28. Implementation targets develop, followed by release on main. See [Owner decisions](#owner-decisions).
+Status Rationale: Stages 1–4 were integrated into `develop` through #108 and released through `main` in #109 on 2026-12-28. The Workspace minimum SKM version and a live tag run with a real plugin are open. See [Implementation status](#implementation-status) and [Owner decisions](#owner-decisions).
 
 ## Problem and Outcome
 
@@ -101,6 +101,31 @@ Release evidence is tracked separately from local checks.
 | AC-4 | A changed or removed `bundle_versions` or `bundle_plugins` entry fails against the base ref. Withdrawals remove live directories and keep tags and history keys, cascade, fall back marketplace entries, and handle a plugin's only version and a withdrawn member as section 4 describes. | Base-ref tests for each changed or removed entry; withdrawal tests for the newest version, the only version, a historical member, and a current member with and without a new bundle release. |
 | AC-5 | `plugins` always equals `latest`, and equals `toolkit_version` only when the current toolkit release has a non-withdrawn attachment. Pre-merge artifact validation and post-merge tag verification stay separate, and `task check` passes. | Validator tests for an attached release followed by a link-only release and for a withdrawn newest plugin; existing tag-workflow tests plus a live `main` run. |
 
+## Implementation Status
+
+As of 2026-12-28, at `develop` `1555b19`. Test names are in
+`scripts/test_validate_registry.py` unless a file is named.
+
+| ID | State | Evidence and gaps |
+| --- | --- | --- |
+| AC-1 | Released; compatibility open | `test_numeric_history_and_projection`; `test_preserves_authored_history_and_rejects_duplicate_keys` in `scripts/test_generate_manifests.py`. SKM 0.10.0, the production release, resolved the fixture. SKM 0.7.0, the minimum the `workspace` manifest declares, rejects `bundle_versions`. |
+| AC-2 | Released | `test_attachment_contract`, `test_profile_projection_and_overlay_policy`, `test_manifest_paths_and_schema_stay_strict`. |
+| AC-3 | Released | `test_attached_member_set` covers missing and extra members. Versions, bytes and modes rely on the existing embedded-skill identity check (A3 in `manage-agent-plugins.md`). |
+| AC-4 | Released | `test_history_cannot_be_removed_changed_or_backfilled`, `test_no_late_attachment`, `test_cannot_invent_withdrawn_attachment`, `test_withdrawn_history_survives_member_replacement`. |
+| AC-5 | Released; live run open | `test_workspace_link_only_and_withdrawn_latest`; `test_rejects_lightweight_tag_even_at_correct_commit` in `scripts/test_tag_plugin_releases.py`. A tag workflow run on `main` with a real plugin is pending. |
+
+Prerequisites from [Prerequisites and Rollout Order](#prerequisites-and-rollout-order):
+
+- Item 1 is met by #109.
+- Item 2 no longer blocks the first toolkit plugin. Workspace #176 removed the
+  Copilot overlay from the package, with the user's approval on 2026-12-28. The
+  Registry still accepts the overlay from any publisher.
+- Item 3 is met. Ruleset 30702315 has been active since 2026-12-28.
+
+Open decision: whether to raise the Workspace `minimum_skm_version` from 0.7.0
+to 0.10.0. Until it is raised, `skills/workspace/manifest.yaml` must not contain
+`bundle_versions` or `bundle_plugins`.
+
 ## Affected Areas & Ordered Plan
 
 1. **Stage 1 — `bundle_versions` history (`scripts/generate_manifests.py`, `scripts/validate_registry.py`, `scripts/test_*.py`):** Validate `bundle_versions`, including base-ref immutability, in all schema-2 namespace manifests. Preserve it in generated ones; `workspace` is written by its packager.
@@ -123,7 +148,7 @@ If `manage-agent-plugins.md` is already in `done/` when Stage 2 or 3 starts, rec
 | A malformed `bundle_versions` history breaks bundle resolution for the whole namespace in released SKM. | The Stage 1 validator is at least as strict as SKM and is released before any publisher emits history. |
 | **Tag window:** the tag is created after the merge to `main`, and SKM fails closed on a missing tag. Installs of a just-released attached bundle fail under `delivery: auto` until the tag workflow finishes. | Keep tagging immediate and backfillable. SKM is asked to confirm the behaviour (see actions). |
 | A withdrawn plugin on the latest bundle release also fails closed under `auto`. | Ship a new bundle release with the withdrawal. Users can choose `delivery: links` meanwhile. |
-| **File limit:** the Workspace plugin generated for 0.20.0 has 236 of the 256 allowed files, 213 of them in embedded skills. | Workspace checks the limit while packaging. Raising it needs a coordinated Registry and SKM change. |
+| **File limit:** the Workspace plugin generated for 0.20.0 had 236 of the 256 allowed files, 213 of them in embedded skills. Without the Copilot overlay (Workspace #176) it has 227. | Workspace checks the limit while packaging. Raising it needs a coordinated Registry and SKM change. |
 
 ## Validation Gates
 
@@ -186,6 +211,17 @@ The original `gpt-6.3-astra` review text was not found in the three repositories
 
 ### Actions for Other Repositories
 
+Status on 2026-12-28. The lists below keep the 2026-12-27 wording.
+
+- Workspace 1: `$schema`, the overlay and the README are fixed in #176
+  (`31c9d29`). That change also dropped the Codex `skills` field, which B2
+  requires, so the field must be restored as a normalized `skills` path. The
+  validator does not reject its absence.
+- Workspace 2, 3, 4 and 7 are open. Workspace 5 is open in the spec text.
+  Workspace 6 is met by ruleset 30702315.
+- SKM 1–4 are open. SKM 5 no longer blocks the first package, which has no
+  overlay.
+
 **`skills-yaml/workspace`**
 
 1. The plugin package generated for 0.20.0 fails the Registry plugin validator on `$schema` (B1), `"./skills/"` (B2), the `com.github.copilot` directory (Registry Stage 2), and a README that lists none of the embedded `<ns>/<id>@<version>` coordinates. The README fix belongs to Workspace.
@@ -210,4 +246,7 @@ The original `gpt-6.3-astra` review text was not found in the three repositories
 - **2026-12-23:** Updated with `gpt-6.3-astra` cross-repo review fixes (R1–R7, R10) and user decisions (`com.github.copilot/agents/*.md` allowlist, ID-only `bundle_plugins` + `enhancements`).
 - **2026-12-27:** Cross-repo re-review performed by Claude Opus 5.6 (Claude Code agents) against SKM `9b5d5a3` and `bd91194`, Workspace `dcff02b` and `5afdedc`, and Registry `afe0f0a`. Registry-side fixes applied; open decisions and companion actions listed. This is not a human or GitHub review.
 - **2026-12-28:** Started development. The local SKM 0.10.0 add and install preview resolved both skills in an authoring-toolkit fixture containing both history fields. SKM 0.7.0 built from production commit `ce15050` rejected `bundle_versions` in both add and bundle add previews. AC-1 minimum-client compatibility remains open. Keep live manifests free of these fields pending a compatible client or a revised support floor.
-- **Pending:** companion follow-ups, integration of the implementation into `develop`, and release through `main`.
+- **2026-12-28:** Stages 1–4 integrated into `develop` through #108, merge commit `1555b193e7c9e072d783b74d3a2831c925a188e5`. Registry CI passed on the pull request (run 52405266433) and on `develop` (run 52405605974). GitHub holds no review of #108.
+- **2026-12-28:** Confirmed that production SKM is 0.10.0 (`prod-latest`, commit `3a2e359`, published 2026-12-15). The #108 description calls 0.7.0 the production version; 0.7.0 is only the declared Workspace minimum.
+- **2026-12-28:** Released through `main` in #109, merge commit `acbb5438da9855c6c57a97ae723f884e263dac4e`. Registry CI (run 52407152795) and Tag Plugin Releases (run 52407152776, nothing to tag) passed on `main`. GitHub holds no review of #109.
+- **Pending:** the minimum SKM version decision, a live tag run with a real plugin, and the companion follow-ups.
